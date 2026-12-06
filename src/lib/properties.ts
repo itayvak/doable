@@ -20,7 +20,7 @@ import { isUuid } from "./users";
 
 const ICONS = new Set<string>(MATERIAL_SYMBOLS);
 
-/** The user's task properties with their options, in the user's order. */
+/** The user's task properties with their options: visible ones first, each group in the user's order. */
 export async function listProperties(userId: string): Promise<TaskProperty[]> {
   const { rows } = await query<TaskProperty>(
     `SELECT p.id, p.name, p.type, p.icon, p.required, p.show_in_list AS "showInList",
@@ -32,7 +32,7 @@ export async function listProperties(userId: string): Promise<TaskProperty[]> {
             ) AS options
        FROM task_properties p
       WHERE p.user_id = $1
-      ORDER BY p.position, p.created_at`,
+      ORDER BY NOT p.show_in_list, p.position, p.created_at`,
     [userId],
   );
   return rows;

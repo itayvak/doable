@@ -27,7 +27,7 @@ import {
   useSnackbar,
 } from "anvilui";
 import { deleteProperty, moveProperty } from "@/app/actions/properties";
-import { isSelectType, MAX_PROPERTIES, PROPERTY_TYPE_INFO, type TaskProperty } from "@/lib/types";
+import { MAX_PROPERTIES, PROPERTY_TYPE_INFO, type TaskProperty } from "@/lib/types";
 import { PropertyForm } from "./property-form";
 
 type Task = { kind: "create" } | { kind: "edit" | "delete"; property: TaskProperty };
@@ -57,11 +57,7 @@ export function PropertiesPage({ properties }: { properties: TaskProperty[] }) {
       <div className="section-header">
         <div className="grow">
           <Typography type="h4" as="h1">
-            Properties
-          </Typography>
-          <Typography className="muted">
-            The fields every task can have, like a due date, priority or tags. They show up when
-            you add a task.
+            Task Properties
           </Typography>
         </div>
         <Button
@@ -90,14 +86,14 @@ export function PropertiesPage({ properties }: { properties: TaskProperty[] }) {
                   </MenuItem>
                   <MenuItem
                     startIcon="arrow_upward"
-                    disabled={index === 0}
+                    disabled={properties[index - 1]?.showInList !== property.showInList}
                     onClick={() => move(property, "up")}
                   >
                     Move up
                   </MenuItem>
                   <MenuItem
                     startIcon="arrow_downward"
-                    disabled={index === properties.length - 1}
+                    disabled={properties[index + 1]?.showInList !== property.showInList}
                     onClick={() => move(property, "down")}
                   >
                     Move down
@@ -116,7 +112,7 @@ export function PropertiesPage({ properties }: { properties: TaskProperty[] }) {
               <ContextMenu key={property.id}>
                 <ListItem
                   label={property.name}
-                  description={describe(property)}
+                  description={<PropertySubtitle property={property} />}
                   start={<Icon name={property.icon} />}
                   render={<ContextMenuTrigger />}
                   end={
@@ -166,15 +162,25 @@ export function PropertiesPage({ properties }: { properties: TaskProperty[] }) {
   );
 }
 
-function describe(property: TaskProperty) {
-  const parts = [PROPERTY_TYPE_INFO[property.type].label];
-  if (isSelectType(property.type)) {
-    const count = property.options.length;
-    parts.push(`${count} ${count === 1 ? "option" : "options"}`);
-  }
-  if (property.required) parts.push("Required");
-  if (!property.showInList) parts.push("Hidden");
-  return parts.join(" · ");
+/** The property's type, then small icons for Required and Hidden (named for screen readers). */
+function PropertySubtitle({ property }: { property: TaskProperty }) {
+  return (
+    <span className="property-subtitle">
+      {PROPERTY_TYPE_INFO[property.type].label}
+      {property.required && (
+        <span className="subtitle-flag" title="Required">
+          <Icon name="asterisk" aria-hidden />
+          <span className="visually-hidden">, required</span>
+        </span>
+      )}
+      {!property.showInList && (
+        <span className="subtitle-flag" title="Hidden from the list">
+          <Icon name="visibility_off" aria-hidden />
+          <span className="visually-hidden">, hidden from the list</span>
+        </span>
+      )}
+    </span>
+  );
 }
 
 function DeleteProperty({ property, onDone }: { property: TaskProperty; onDone: () => void }) {

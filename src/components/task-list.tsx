@@ -114,7 +114,14 @@ function valueChips(property: TaskProperty, value: PropertyValue) {
     const ids = Array.isArray(value) ? value : [value];
     return property.options
       .filter((o) => ids.includes(o.id))
-      .map((o) => <OptionChip key={`${property.id}:${o.id}`} option={o} />);
+      .map((o) => (
+        <OptionChip
+          key={`${property.id}:${o.id}`}
+          option={o}
+          icon={property.icon}
+          propertyName={property.name}
+        />
+      ));
   }
   return (
     <InputChip

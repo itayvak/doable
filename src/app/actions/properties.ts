@@ -160,25 +160,30 @@ export async function deleteProperty(id: string): Promise<ActionResult> {
   return { ok: true };
 }
 
-/** Moves a property one place up or down in the user's order. */
+/**
+ * Moves a property one place up or down in the user's order. Visible properties
+ * always come before hidden ones, so it only swaps within its own group.
+ */
 export async function moveProperty(id: string, direction: "up" | "down"): Promise<ActionResult> {
   const me = await getCurrentUser();
   if (!me) return SIGNED_OUT;
   if (!isUuid(id)) return NOT_FOUND;
 
   const found = await transaction(async (client) => {
-    const { rows } = await client.query<{ id: string }>(
-      `SELECT id FROM task_properties WHERE user_id = $1
-        ORDER BY position, created_at FOR UPDATE`,
+    const { rows } = await client.query<{ id: string; show_in_list: boolean }>(
+      `SELECT id, show_in_list FROM task_properties WHERE user_id = $1
+        ORDER BY NOT show_in_list, position, created_at FOR UPDATE`,
       [me.id],
     );
-    const ids = rows.map((row) => row.id);
-    const from = ids.indexOf(id);
+    const from = rows.findIndex((row) => row.id === id);
     if (from === -1) return false;
     const to = direction === "up" ? from - 1 : from + 1;
-    if (to < 0 || to >= ids.length) return true;
+    if (to < 0 || to >= rows.length || rows[to].show_in_list !== rows[from].show_in_list) {
+      return true;
+    }
+    const ids = rows.map((row) => row.id);
     [ids[from], ids[to]] = [ids[to], ids[from]];
-    // Renumber everything, which also closes gaps left by deletes.
+    // Renumber everything in display order, which also closes gaps left by deletes.
     await client.query(
       `UPDATE task_properties p SET position = o.position - 1
          FROM unnest($1::uuid[]) WITH ORDINALITY AS o(id, position)

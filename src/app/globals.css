@@ -411,3 +411,41 @@ body {
   flex-shrink: 0;
   margin-top: var(--avl-spacing-x4);
 }
+
+/* Loading placeholder for a page's content */
+
+.skeleton-rows {
+  display: grid;
+  gap: var(--avl-spacing-x2);
+}
+
+.skeleton-row {
+  width: 100%;
+  height: 56px;
+  border-radius: var(--avl-radius-medium);
+}
+
+/* Property list subtitle: type, then small Required / Hidden icons */
+
+.property-subtitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--avl-spacing-x2);
+}
+
+.subtitle-flag {
+  display: inline-flex;
+}
+
+.subtitle-flag .avl-icon {
+  font-size: 16px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

@@ -221,12 +221,6 @@ function TaskForm({
           </Typography>
         )}
 
-        {properties.some((p) => p.required) && (
-          <Typography type="caption" className="muted">
-            * Required
-          </Typography>
-        )}
-
         {propertyErrors.map(({ id, message }) => (
           <Typography key={id} type="caption" className="error-text" role="alert">
             {message}
