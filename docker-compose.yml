@@ -1,0 +1,29 @@
+# PostgreSQL for developing the app. Not for production.
+#
+#   npm run db:up      start it (matches DATABASE_URL in .env.example)
+#   npm run db:down    stop it, keeping the data
+#   npm run db:reset   wipe all data (the app shows first-user setup again)
+services:
+  db:
+    image: postgres:18
+    container_name: doable-dev-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: doable
+      POSTGRES_PASSWORD: doable
+      POSTGRES_DB: doable
+    ports:
+      # Localhost only, so the dev password isn't reachable from the network.
+      # 5433 rather than 5432, so it can run next to another local PostgreSQL.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      # PostgreSQL 18+ keeps its data under /var/lib/postgresql/<version>.
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U doable -d doable"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  db-data:

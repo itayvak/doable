@@ -1,36 +1,34 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Doable
 
-## Getting Started
+A self-hosted Next.js app with PostgreSQL and the [AnvilUI](https://www.npmjs.com/package/anvilui) component library.
 
-First, run the development server:
+## Development
 
 ```bash
+npm install
+cp .env.example .env   # DATABASE_URL for the dev database
+npm run db:up          # PostgreSQL in Docker, on localhost:5433
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open <http://localhost:3000>. With an empty database you get the first-user setup screen; that user is an admin. After that there's no sign-up: admins create users from **Manage users** in the user menu.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The tables are created when the server starts, so there's no migration step. `npm run db:reset` wipes the database, which brings back first-user setup.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Self-hosting with Docker
 
-## Learn More
+```bash
+docker build -t doable .
+docker run -d -p 3000:3000 \
+  -e DATABASE_URL=postgres://user:password@db-host:5432/doable \
+  doable
+```
 
-To learn more about Next.js, take a look at the following resources:
+The image needs only `DATABASE_URL`, pointing at a PostgreSQL 13 or newer database.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- Behind an HTTPS reverse proxy, pass `X-Forwarded-Proto` and `X-Forwarded-Host`. The session cookie is marked `Secure` only over HTTPS, so plain HTTP on a LAN still works.
+- Failed logins are limited per username or email in memory, so the limit resets on restart and isn't shared between instances.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Theme
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The colors come from a Material Theme Builder export in [src/theme/material-theme.json](src/theme/material-theme.json). To change them, export a new theme and replace that file. [src/theme/theme.ts](src/theme/theme.ts) maps its light and dark schemes to AnvilUI's color roles.
