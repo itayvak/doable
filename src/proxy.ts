@@ -16,6 +16,10 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Not API routes (they check the session themselves), static files or images.
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],
+  // Not API routes (they check the session themselves), static files, images,
+  // or the PWA files: browsers fetch the manifest without cookies, and the
+  // service worker, offline page and icons must load when logged out too.
+  matcher: [
+    "/((?!api|_next/static|_next/image|favicon.ico|icon|apple-icon|manifest.webmanifest|sw.js|offline.html).*)",
+  ],
 };

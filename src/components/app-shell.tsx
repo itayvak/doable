@@ -29,6 +29,7 @@ import {
 import { logout } from "@/app/actions/auth";
 import type { PublicUser, TaskProperty, TaskView } from "@/lib/types";
 import { NewTaskSheet } from "./new-task-sheet";
+import { OfflineBanner } from "./offline-banner";
 import { SettingsDialog } from "./settings-dialog";
 import { UsersDialog } from "./users-dialog";
 import { useViews, ViewMenu, ViewsProvider } from "./views";
@@ -231,7 +232,10 @@ function Frame({
         "shell-sidebar",
       )}
 
-      <main className="shell-main">{children}</main>
+      <main className="shell-main">
+        <OfflineBanner />
+        {children}
+      </main>
 
       {pathname !== "/properties" && <NewTaskSheet properties={properties} />}
 

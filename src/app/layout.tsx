@@ -1,9 +1,21 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { ServiceWorker } from "@/components/service-worker";
 import { Providers } from "./providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Doable",
+  applicationName: "Doable",
+  // Opens without Safari's UI when added to the home screen on iOS.
+  appleWebApp: { capable: true, title: "Doable", statusBarStyle: "default" },
+};
+
+// Tints the browser and installed app's title bar to match the background.
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#FCF9F8" },
+    { media: "(prefers-color-scheme: dark)", color: "#161312" },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -19,6 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body>
         <Providers>{children}</Providers>
+        <ServiceWorker />
       </body>
     </html>
   );

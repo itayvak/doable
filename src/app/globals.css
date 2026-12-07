@@ -61,6 +61,24 @@ body {
   display: none;
 }
 
+/* Stays in view at the top of the page while scrolling */
+.offline-banner-region {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.offline-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--avl-spacing-x2);
+  margin-bottom: var(--avl-spacing-x4);
+  padding: var(--avl-spacing-x2) var(--avl-spacing-x4);
+  border-radius: var(--avl-radius-medium);
+  background: var(--avl-color-warning-container);
+  color: var(--avl-color-on-warning-container);
+}
+
 /* The list brings its own padding and scrolling */
 .shell-drawer.avl-navigation-drawer-popup {
   padding: 0;

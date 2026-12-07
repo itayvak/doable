@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Offline · Doable</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --background: #fcf9f8;
+        --text: #1f1b1a;
+        --muted: #4c4644;
+        --primary: #af2e13;
+        --on-primary: #ffffff;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --background: #161312;
+          --text: #e9e2e0;
+          --muted: #cec5c3;
+          --primary: #fe8167;
+          --on-primary: #3d0b03;
+        }
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        box-sizing: border-box;
+        background: var(--background);
+        color: var(--text);
+        font-family: "Google Sans", system-ui, sans-serif;
+        text-align: center;
+      }
+      img {
+        width: 64px;
+        height: 64px;
+      }
+      h1 {
+        font-size: 1.5rem;
+        font-weight: 500;
+        margin: 16px 0 8px;
+      }
+      p {
+        color: var(--muted);
+        margin: 0 0 24px;
+      }
+      button {
+        font: inherit;
+        font-weight: 500;
+        border: 0;
+        border-radius: 999px;
+        padding: 10px 24px;
+        background: var(--primary);
+        color: var(--on-primary);
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icon.svg" alt="" />
+      <h1>You're offline</h1>
+      <p>Doable needs a connection to load your tasks.</p>
+      <button type="button" onclick="location.reload()">Try again</button>
+    </main>
+    <script>
+      // Reload on its own as soon as the connection is back.
+      addEventListener("online", () => location.reload());
+    </script>
+  </body>
+</html>
