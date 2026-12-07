@@ -33,4 +33,4 @@ Each push to `main` builds the image in Woodpecker CI (`.woodpecker.yml`) and pu
 
 ## Theme
 
-The colors come from a Material Theme Builder export in [src/theme/material-theme.json](src/theme/material-theme.json). To change them, export a new theme and replace that file. [src/theme/theme.ts](src/theme/theme.ts) maps its light and dark schemes to AnvilUI's color roles.
+The light and dark colors are set by AnvilUI role in [src/theme/theme.ts](src/theme/theme.ts). Warning and success use AnvilUI's defaults.

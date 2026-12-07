@@ -27,6 +27,7 @@ import {
   type TaskInput,
   type TaskProperty,
 } from "@/lib/types";
+import { defaultValues } from "@/lib/default-values";
 import { useSetTaskDone } from "@/lib/use-set-task-done";
 import { PropertyChip } from "./property-chip";
 
@@ -164,8 +165,9 @@ function TaskForm({
   onDone: () => void;
 }) {
   const [title, setTitle] = useState(draft?.input.title ?? task?.title ?? "");
+  // A new task starts with each property's default.
   const [values, setValues] = useState<Record<string, PropertyValue | null>>(
-    draft?.input.values ?? task?.values ?? {},
+    () => draft?.input.values ?? task?.values ?? defaultValues(properties),
   );
 
   // Completing from the sheet saves straight away, like the checkbox in the list.

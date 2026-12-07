@@ -143,6 +143,51 @@ export async function updateTask(id: string, raw: unknown): Promise<ActionResult
   return { ok: true };
 }
 
+/**
+ * Sets one property of a task, leaving the rest as they are. `null` clears
+ * it, unless the property is required. Used when a task is dragged to
+ * another group.
+ */
+export async function setTaskValue(id: string, propertyId: string, raw: unknown): Promise<ActionResult> {
+  const me = await getCurrentUser();
+  if (!me) return SIGNED_OUT;
+  if (!isUuid(id)) return NOT_FOUND;
+
+  const property = (await listProperties(me.id)).find((p) => p.id === propertyId);
+  if (!property) return { ok: false, message: "That property doesn't exist anymore." };
+  const result = validateValue(property, raw);
+  if ("error" in result) return { ok: false, message: result.error };
+  if (property.required && result.value === null) {
+    return { ok: false, message: `${property.name} is required.` };
+  }
+
+  const found = await transaction(async (client) => {
+    const { rowCount } = await client.query(
+      `UPDATE tasks SET updated_at = now()
+        WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL`,
+      [id, me.id],
+    );
+    if (!rowCount) return false;
+    await client.query("DELETE FROM task_values WHERE task_id = $1 AND property_id = $2", [id, propertyId]);
+    await client.query("DELETE FROM task_option_values WHERE task_id = $1 AND property_id = $2", [
+      id,
+      propertyId,
+    ]);
+    await client.query("DELETE FROM task_checklist_items WHERE task_id = $1 AND property_id = $2", [
+      id,
+      propertyId,
+    ]);
+    if (result.value !== null) {
+      await insertValues(client, id, [{ propertyId, type: property.type, value: result.value }]);
+    }
+    return true;
+  });
+  if (!found) return NOT_FOUND;
+
+  refresh();
+  return { ok: true };
+}
+
 /** Marks one of the user's tasks done or not done. */
 export async function setTaskDone(id: string, done: boolean): Promise<ActionResult> {
   const me = await getCurrentUser();

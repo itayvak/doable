@@ -23,6 +23,7 @@ import {
 import { formatValue } from "@/lib/format-value";
 import {
   CHECKLIST_ITEM_MAX_LENGTH,
+  DEFAULT_TIME,
   formatRange,
   isEmptyValue,
   LONG_TEXT_VALUE_MAX_LENGTH,
@@ -35,14 +36,13 @@ import {
 } from "@/lib/types";
 import { OptionDot } from "./option-chip";
 
-/** The time a date & time value gets until one is picked. */
-const DEFAULT_TIME = "09:00";
-
 type Props = {
   property: TaskProperty;
   value: PropertyValue | null;
   onChange: (value: PropertyValue | null) => void;
   invalid?: boolean;
+  /** The chip's text without a value. Defaults to the property's name. */
+  placeholder?: string;
 };
 
 /**
@@ -50,12 +50,14 @@ type Props = {
  * until it has a value, then the value. Clicking it opens a menu of options
  * (select types), a yes/no menu (boolean) or a popover with an editor (the rest).
  */
-export function PropertyChip({ property, value, onChange, invalid }: Props) {
+export function PropertyChip({ property, value, onChange, invalid, placeholder }: Props) {
   const chipRef = useRef<HTMLButtonElement>(null);
   const hasValue = !isEmptyValue(value);
   const text = hasValue
     ? formatValue(property, value!)
-    : property.required
+    : placeholder !== undefined
+      ? placeholder
+      : property.required
       ? `${property.name} *`
       : property.name;
 
@@ -68,7 +70,7 @@ export function PropertyChip({ property, value, onChange, invalid }: Props) {
       data-set={hasValue || undefined}
       data-invalid={invalid || undefined}
       title={property.name}
-      aria-label={hasValue ? `${property.name}: ${text}` : text}
+      aria-label={hasValue || placeholder !== undefined ? `${property.name}: ${text}` : text}
     />
   );
 

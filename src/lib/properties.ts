@@ -4,9 +4,11 @@ import { query } from "./db";
 import { MATERIAL_SYMBOLS } from "./material-symbols";
 import {
   CHECKLIST_ITEM_MAX_LENGTH,
+  isDateType,
   isSelectType,
   MAX_CHECKLIST_ITEMS,
   LONG_TEXT_VALUE_MAX_LENGTH,
+  MAX_DEFAULT_DAYS,
   MAX_OPTIONS,
   defaultPrefix,
   NAME_MAX_LENGTH,
@@ -15,6 +17,8 @@ import {
   PROPERTY_TYPES,
   TEXT_VALUE_MAX_LENGTH,
   type ChecklistItem,
+  type DateDefault,
+  type DefaultValue,
   type OptionColor,
   type PropertyInput,
   type PropertyType,
@@ -30,6 +34,7 @@ export async function listProperties(userId: string): Promise<TaskProperty[]> {
   const { rows } = await query<TaskProperty>(
     `SELECT p.id, p.name, p.type, p.icon, p.required, p.show_in_list AS "showInList",
             p.min_value AS min, p.max_value AS max, p.prefix,
+            p.relative_dates AS "relativeDates", p.default_value AS "defaultValue",
             COALESCE(
               (SELECT json_agg(json_build_object('id', o.id, 'label', o.label, 'color', o.color)
                                ORDER BY o.position)
@@ -110,10 +115,73 @@ export function validatePropertyInput(
   }
   if (prefix === defaultPrefix(name)) prefix = null;
 
+  let defaultValue: DefaultValue | null = null;
+  if (!errors.type && !errors.min && !errors.max) {
+    const checked = validateDefault(type, value.defaultValue, options, min, max);
+    if ("error" in checked) errors.defaultValue = checked.error;
+    else defaultValue = checked.value;
+  }
+
   if (Object.keys(errors).length) return { ok: false, errors };
   const required = value.required === true;
   const showInList = value.showInList !== false;
-  return { ok: true, input: { id, name, type, icon, required, showInList, options, min, max, prefix } };
+  const relativeDates = isDateType(type) && value.relativeDates === true;
+  return {
+    ok: true,
+    input: {
+      id,
+      name,
+      type,
+      icon,
+      required,
+      showInList,
+      options,
+      min,
+      max,
+      prefix,
+      relativeDates,
+      defaultValue,
+    },
+  };
+}
+
+/**
+ * Checks a property's default against the rest of what the dialog sent. Date
+ * types take a day relative to when a task is added; select types take
+ * option labels (kept as labels: new options get their ids when saved).
+ */
+function validateDefault(
+  type: PropertyType,
+  raw: unknown,
+  options: PropertyInput["options"],
+  min: number | null,
+  max: number | null,
+): { value: DefaultValue | null } | { error: string } {
+  if (raw === null || raw === undefined) return { value: null };
+
+  if (isDateType(type)) {
+    const { days, time = null } = (raw ?? {}) as Partial<DateDefault>;
+    if (typeof days !== "number" || !Number.isInteger(days) || days < 0 || days > MAX_DEFAULT_DAYS) {
+      return { error: "Choose a day." };
+    }
+    if (type === "date") return { value: { days, time: null } };
+    if (time !== null && !(typeof time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(time))) {
+      return { error: "Enter a time." };
+    }
+    return { value: { days, time } };
+  }
+
+  if (isSelectType(type)) {
+    const labels = typeof raw === "string" ? [raw] : Array.isArray(raw) ? raw : null;
+    if (!labels || !labels.every((l) => typeof l === "string" && options.some((o) => o.label === l))) {
+      return { error: "Choose from the options." };
+    }
+    const unique = [...new Set(labels as string[])];
+    if (type === "select") return { value: unique[0] ?? null };
+    return { value: unique.length ? unique : null };
+  }
+
+  return validateValue({ type, min, max, options: [] }, raw);
 }
 
 /**
@@ -121,7 +189,7 @@ export function validatePropertyInput(
  * value to store, `null` for "no value", or an error message.
  */
 export function validateValue(
-  property: TaskProperty,
+  property: Pick<TaskProperty, "type" | "min" | "max" | "options">,
   raw: unknown,
 ): { value: PropertyValue | null } | { error: string } {
   if (raw === null || raw === undefined || raw === "") return { value: null };

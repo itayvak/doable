@@ -20,20 +20,22 @@ import {
   NavigationDrawerTrigger,
   NavigationList,
   NavigationListItem,
+  NavigationListSection,
   Typography,
   useAnvil,
   type ColorModeSetting,
   type MaterialSymbol,
 } from "anvilui";
 import { logout } from "@/app/actions/auth";
-import type { PublicUser, TaskProperty } from "@/lib/types";
+import type { PublicUser, TaskProperty, TaskView } from "@/lib/types";
 import { NewTaskSheet } from "./new-task-sheet";
 import { SettingsDialog } from "./settings-dialog";
 import { UsersDialog } from "./users-dialog";
+import { useViews, ViewMenu, ViewsProvider } from "./views";
 
 /** The app's pages, shown in the sidebar and the drawer. */
 const PAGES: { href: string; label: string; icon: MaterialSymbol }[] = [
-  { href: "/", label: "Tasks", icon: "check_circle" },
+  { href: "/", label: "All Tasks", icon: "check_circle" },
   { href: "/properties", label: "Properties", icon: "tune" },
 ];
 
@@ -46,18 +48,45 @@ const COLOR_MODES: { value: ColorModeSetting; label: string; icon: MaterialSymbo
 /**
  * The frame around every logged-in page: a sidebar on wide screens, and on
  * narrow ones an app bar whose menu button opens the same list in a drawer
- * (CSS shows one). The list ends with the user's menu.
+ * (CSS shows one). The list has the pages, then the user's views, and ends
+ * with the user's menu.
  */
 export function AppShell({
   user,
   properties,
+  views,
+  taskCounts,
   children,
 }: {
   user: PublicUser;
   properties: TaskProperty[];
+  views: TaskView[];
+  /** By view id, for the views whose count shows in the sidebar. */
+  taskCounts: Record<string, number>;
+  children: React.ReactNode;
+}) {
+  return (
+    <ViewsProvider views={views}>
+      <Frame user={user} properties={properties} taskCounts={taskCounts}>
+        {children}
+      </Frame>
+    </ViewsProvider>
+  );
+}
+
+function Frame({
+  user,
+  properties,
+  taskCounts,
+  children,
+}: {
+  user: PublicUser;
+  properties: TaskProperty[];
+  taskCounts: Record<string, number>;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const { views, open: openView } = useViews();
   const { colorModeSetting, setColorMode } = useAnvil();
   const [dialog, setDialog] = useState<"settings" | "users" | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -115,7 +144,7 @@ export function AppShell({
 
   // The same list is the sidebar on wide screens and the drawer's content on narrow ones.
   const navigation = (header: ReactNode, className?: string) => (
-    <NavigationList aria-label="Main" className={className} header={header} footer={userMenu}>
+    <NavigationList aria-label="Main" className={className} header={header} footer={userMenu} resizable>
       {PAGES.map(({ href, label, icon }) => (
         <NavigationListItem
           key={href}
@@ -125,6 +154,49 @@ export function AppShell({
           render={<Link href={href} onClick={() => setDrawerOpen(false)} />}
         />
       ))}
+      <NavigationListSection
+        label="Views"
+        action={
+          <IconButton
+            icon="add"
+            aria-label="New view"
+            size="small"
+            fillType="text"
+            color="container"
+            onClick={() => {
+              setDrawerOpen(false);
+              openView({ kind: "create" });
+            }}
+          />
+        }
+      >
+        {views.map((view) => (
+          <NavigationListItem
+            key={view.id}
+            icon={view.icon}
+            label={view.name}
+            end={view.showCount ? taskCounts[view.id]?.toLocaleString() : undefined}
+            active={pathname === `/views/${view.id}`}
+            render={<Link href={`/views/${view.id}`} onClick={() => setDrawerOpen(false)} />}
+            action={
+              <ViewMenu
+                view={view}
+                reorder
+                onBeforeOpen={() => setDrawerOpen(false)}
+                trigger={
+                  <IconButton
+                    icon="more_horiz"
+                    aria-label={`More actions for ${view.name}`}
+                    size="small"
+                    fillType="text"
+                    color="container"
+                  />
+                }
+              />
+            }
+          />
+        ))}
+      </NavigationListSection>
     </NavigationList>
   );
 

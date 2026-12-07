@@ -1,6 +1,8 @@
 // Shared by server and client code.
 
 import type { MaterialSymbol } from "anvilui";
+import type { Filter } from "./filters";
+import type { SortRule } from "./sorting";
 
 /** What the client may know about a user. Never includes the password hash. */
 export type PublicUser = {
@@ -51,6 +53,8 @@ export const PROPERTY_TYPE_INFO: Record<PropertyType, { label: string; icon: Mat
 
 export const isSelectType = (type: PropertyType) => type === "select" || type === "multi_select";
 
+export const isDateType = (type: PropertyType) => type === "date" || type === "datetime";
+
 /** Types that store values the same way, so an existing property can switch between them. */
 const TYPE_GROUPS: PropertyType[][] = [
   ["text", "long_text"],
@@ -93,6 +97,10 @@ export type TaskProperty = {
   max: number | null;
   /** Shown before the value on the task list's chips. Null: the default, see `chipPrefix`. Empty: none. */
   prefix: string | null;
+  /** Date and datetime properties: show "Today", "Friday" or "Next Tuesday" instead of the date. */
+  relativeDates: boolean;
+  /** The value new tasks start with, or null for none. Select types: option ids. */
+  defaultValue: DefaultValue | null;
 };
 
 /** The prefix a property's chips show by default: "Priority: ", space included. */
@@ -116,6 +124,21 @@ export function formatRange(min: number | null, max: number | null): string | nu
  * checklist: its items, in order.
  */
 export type PropertyValue = string | number | boolean | string[] | ChecklistItem[];
+
+/**
+ * A date or date & time property's default: days after the day a task is
+ * added (0 for that day), and for date & time, the time ("HH:mm").
+ */
+export type DateDefault = { days: number; time: string | null };
+
+/** The value new tasks start with: a value, or for date types a day relative to when it's added. */
+export type DefaultValue = PropertyValue | DateDefault;
+
+/** The furthest ahead a date default can be. */
+export const MAX_DEFAULT_DAYS = 365;
+
+/** The time a date & time value gets until one is picked. */
+export const DEFAULT_TIME = "09:00";
 
 /** No value: nothing, blank text, no options, or a list with only blank items. */
 export function isEmptyValue(value: PropertyValue | null | undefined) {
@@ -161,6 +184,10 @@ export type PropertyInput = {
   max: number | null;
   /** Null: the default. */
   prefix: string | null;
+  /** Date and datetime properties only. */
+  relativeDates: boolean;
+  /** Select types: option labels, as new options have no id yet. */
+  defaultValue: DefaultValue | null;
 };
 
 /** What the new-task sheet sends. */
@@ -168,3 +195,39 @@ export type TaskInput = {
   title: string;
   values: Record<string, PropertyValue | null>;
 };
+
+// Views: saved task lists in the sidebar, each with its own filters and sort
+
+export const MAX_VIEWS = 50;
+/** Rules in a view's filters (groups' included) or its sort. */
+export const MAX_VIEW_RULES = 100;
+export const DEFAULT_VIEW_ICON: MaterialSymbol = "view_list";
+
+/** What the filter, sort and group dialogs set, saved per view. */
+export type ViewSettings = {
+  filters: Filter[];
+  sorts: SortRule[];
+  showCompleted: boolean;
+  /** The property whose values group the tasks, or null for one list. */
+  groupBy: string | null;
+  /** When grouped: whether tasks without a value are shown, in an "Unset" group at the end. */
+  unsetGroup: boolean;
+  /** When grouped by a select or checkbox: every option's group shows, even with no tasks. */
+  showEmptyGroups: boolean;
+};
+
+/** How a view shows its tasks: one list (maybe grouped), or a board with a column per group. */
+export const VIEW_LAYOUTS = ["list", "board"] as const;
+export type ViewLayout = (typeof VIEW_LAYOUTS)[number];
+
+export type TaskView = ViewSettings & {
+  id: string;
+  name: string;
+  icon: MaterialSymbol;
+  layout: ViewLayout;
+  /** The sidebar shows how many tasks the view has. */
+  showCount: boolean;
+};
+
+/** What the view dialog sends. */
+export type ViewInput = { name: string; icon: MaterialSymbol; layout: ViewLayout; showCount: boolean };

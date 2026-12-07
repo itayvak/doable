@@ -138,6 +138,8 @@ body {
 
 .page {
   display: grid;
+  /* Not `auto`, so wide content (a board) scrolls instead of widening the page */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--avl-spacing-x6);
   /* Room below the last row for the floating + button */
   padding-bottom: var(--avl-spacing-x20);
@@ -170,6 +172,13 @@ body {
   display: flex;
   align-items: flex-start;
   gap: var(--avl-spacing-x2);
+  border-radius: var(--avl-radius-medium);
+}
+
+/* The option being dragged floats above the others, over the dialog's surface */
+.option-row[data-dnd-dragging] {
+  background-color: var(--avl-color-surface);
+  box-shadow: var(--avl-shadow-medium);
 }
 
 .swatch-button {
@@ -417,6 +426,23 @@ body {
   cursor: pointer;
 }
 
+/* The property dialog's default value: a label, and the task sheet's chip to set it */
+.default-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--avl-spacing-x4);
+}
+
+.default-row > .property-chip {
+  min-width: 0;
+}
+
+/* A line under a switch's label, saying what it does */
+.switch-row-hint {
+  display: block;
+}
+
 /* Task rows open the edit sheet; only the checkbox completes a task */
 
 .task-row {
@@ -526,4 +552,149 @@ body {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* Task list filter and sort dialogs: one row per rule, wrapping on narrow screens */
+
+.rule-list {
+  display: grid;
+  gap: var(--avl-spacing-x3);
+}
+
+.rule-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--avl-spacing-x2);
+}
+
+.rule-property {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--avl-spacing-x2);
+  width: 160px;
+  min-width: 0;
+}
+
+.rule-property-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rule-op {
+  width: 200px;
+}
+
+.rule-value {
+  flex: 1;
+  min-width: 140px;
+}
+
+.rule-remove {
+  margin-inline-start: auto;
+}
+
+.empty-filtered {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--avl-spacing-x2);
+}
+
+/* A Card: tighter than its default, to fit the rule rows */
+.filter-group.avl-card {
+  gap: var(--avl-spacing-x2);
+  padding: var(--avl-spacing-x3);
+}
+
+.filter-group-actions,
+.rule-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--avl-spacing-x2);
+}
+
+.filter-group-actions > :last-child {
+  margin-inline-start: auto;
+}
+
+/* Task list grouped by a property: a heading over each group's list */
+
+.task-groups {
+  display: grid;
+  gap: var(--avl-spacing-x4);
+}
+
+/* The card brings the padding; the list's rows line up with the heading */
+.task-group.avl-card {
+  gap: var(--avl-spacing-x1);
+  padding: var(--avl-spacing-x4) 0 0;
+  /* Keeps the rows' hover color inside the rounded corners */
+  overflow: hidden;
+}
+
+/* Drag a task into another group's card to give it that group's value */
+.task-group.task-group-target {
+  outline: 2px solid var(--avl-color-primary);
+  outline-offset: -2px;
+}
+
+.task-row.task-dragging {
+  background-color: var(--avl-color-surface);
+  box-shadow: var(--avl-shadow-medium);
+  border-radius: var(--avl-radius-medium);
+  cursor: grabbing;
+}
+
+.task-group-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--avl-spacing-x2);
+  margin: 0;
+  padding: 0 var(--avl-spacing-x4);
+  font-weight: 500;
+}
+
+/* Board layout: a column per group, side by side, scrolling sideways; each
+   task is a card of its own */
+
+.task-board {
+  display: flex;
+  align-items: stretch;
+  gap: var(--avl-spacing-x4);
+  overflow-x: auto;
+  padding-bottom: var(--avl-spacing-x2);
+}
+
+/* Fixed width, and as tall as the tallest, so a whole column takes drops */
+.task-board .task-group.avl-card {
+  flex: 0 0 280px;
+  min-height: 160px;
+}
+
+.task-board .task-list.avl-list {
+  flex: 1;
+  gap: var(--avl-spacing-x2);
+  padding: var(--avl-spacing-x2);
+}
+
+.task-board .task-row {
+  background-color: var(--avl-color-surface);
+}
+
+.task-board .task-row:hover {
+  background-color: color-mix(in srgb, var(--avl-color-on-background) 6%, var(--avl-color-surface));
+}
+
+.task-board .task-row.task-dragging {
+  box-shadow: var(--avl-shadow-medium);
+}
+
+/* View dialog: the List / Board choice, with a line saying what it does */
+.layout-field {
+  display: grid;
+  justify-items: start;
+  gap: var(--avl-spacing-x2);
 }

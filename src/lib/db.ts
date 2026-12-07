@@ -55,6 +55,11 @@ CREATE TABLE IF NOT EXISTS task_properties (
   max_value  double precision,
   -- Shown before the value on the task list's chips. NULL: the name and a colon.
   prefix     text CHECK (length(prefix) <= 50),
+  -- Date and datetime properties: show "Today", "Friday", "Next Tuesday" instead of the date.
+  relative_dates boolean NOT NULL DEFAULT false,
+  -- The value new tasks start with, as JSON, or NULL for none. Select types: option ids.
+  -- Date types: {"days": days after the task is added, "time": "HH:mm" or null}.
+  default_value jsonb,
   position   integer NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
@@ -72,6 +77,8 @@ ALTER TABLE task_properties ADD COLUMN IF NOT EXISTS show_in_list boolean NOT NU
 ALTER TABLE task_properties ADD COLUMN IF NOT EXISTS min_value double precision;
 ALTER TABLE task_properties ADD COLUMN IF NOT EXISTS max_value double precision;
 ALTER TABLE task_properties ADD COLUMN IF NOT EXISTS prefix text CHECK (length(prefix) <= 50);
+ALTER TABLE task_properties ADD COLUMN IF NOT EXISTS relative_dates boolean NOT NULL DEFAULT false;
+ALTER TABLE task_properties ADD COLUMN IF NOT EXISTS default_value jsonb;
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'task_properties_range_check') THEN
     ALTER TABLE task_properties ADD CONSTRAINT task_properties_range_check
@@ -164,6 +171,34 @@ CREATE INDEX IF NOT EXISTS task_checklist_items_task_id_idx
   ON task_checklist_items (task_id, property_id, position);
 CREATE INDEX IF NOT EXISTS task_checklist_items_property_id_idx
   ON task_checklist_items (property_id);
+
+-- Saved task lists, shown in the sidebar. filters and sorts are the filter and
+-- sort dialogs' rules as JSON (see lib/filters.ts and lib/sorting.ts); rules
+-- of deleted properties stay in them and are ignored.
+CREATE TABLE IF NOT EXISTS task_views (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id        uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name           text NOT NULL CHECK (length(name) BETWEEN 1 AND 50),
+  icon           text NOT NULL,
+  filters        jsonb NOT NULL DEFAULT '[]',
+  sorts          jsonb NOT NULL DEFAULT '[]',
+  show_completed boolean NOT NULL DEFAULT false,
+  position       integer NOT NULL,
+  created_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS task_views_user_id_idx ON task_views (user_id, position);
+-- The property whose values group the view's tasks, or NULL for one list.
+ALTER TABLE task_views ADD COLUMN IF NOT EXISTS group_by uuid
+  REFERENCES task_properties(id) ON DELETE SET NULL;
+-- When grouped: whether tasks without a value are shown, in an "Unset" group.
+ALTER TABLE task_views ADD COLUMN IF NOT EXISTS unset_group boolean NOT NULL DEFAULT true;
+-- When grouped by a select or checkbox: every option's group shows, even with no tasks.
+ALTER TABLE task_views ADD COLUMN IF NOT EXISTS show_empty_groups boolean NOT NULL DEFAULT false;
+-- The sidebar shows how many tasks the view has.
+ALTER TABLE task_views ADD COLUMN IF NOT EXISTS show_count boolean NOT NULL DEFAULT false;
+-- 'list', or 'board': a column per group (it's always grouped).
+ALTER TABLE task_views ADD COLUMN IF NOT EXISTS layout text NOT NULL DEFAULT 'list'
+  CHECK (layout IN ('list', 'board'));
 `;
 
 const globalForDb = globalThis as unknown as {

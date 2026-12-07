@@ -9,7 +9,7 @@ import { listTasks } from "@/lib/tasks";
 // shows the skeleton at once instead of waiting on the database.
 export default function HomePage() {
   return (
-    <Suspense fallback={<PageSkeleton title="Tasks" />}>
+    <Suspense fallback={<PageSkeleton title="All Tasks" />}>
       <Tasks />
     </Suspense>
   );

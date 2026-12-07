@@ -1,46 +1,60 @@
 import { baseDarkTheme, baseLightTheme, type Theme } from "anvilui";
-import material from "./material-theme.json";
 
-// The app's colors come from a Material Theme Builder export
-// (material-theme.json). To change them, export a new theme and replace that
-// file. Only the standard light and dark schemes are used.
-//
-// AnvilUI has fewer, differently named roles than Material 3. They're mapped
-// the way AnvilUI's own base themes map the Material 3 baseline. Warning and
-// success aren't in the export, so they keep AnvilUI's defaults.
+// The app's colors, by AnvilUI role. Warning and success aren't set here, so
+// they keep AnvilUI's defaults.
 
-type Scheme = typeof material.schemes.light;
+export const lightTheme: Theme = {
+  ...baseLightTheme,
+  background: "#FCF9F8",
+  onBackground: "#1F1B1A",
+  onBackgroundMuted: "#4C4644",
+  container: "#F4EDEB",
+  onContainer: "#1F1B1A",
+  surface: "#F8F2F1",
+  onSurface: "#4C4644",
+  outline: "#CEC5C3",
+  divider: "#E9E2E0",
+  primary: "#AF2E13",
+  onPrimary: "#FFFFFF",
+  primaryContainer: "#FFC9BD",
+  onPrimaryContainer: "#721502",
+  tonal: "#FFD7CE",
+  onTonal: "#6B2011",
+  tonalContainer: "#FFD7CE",
+  onTonalContainer: "#430801",
+  error: "#BA1A1A",
+  onError: "#FFFFFF",
+  errorContainer: "#FFDAD6",
+  onErrorContainer: "#93000A",
+  inverseSurface: "#34302F",
+  inverseOnSurface: "#F7F0EE",
+  inversePrimary: "#FE8167",
+};
 
-function toAnvilTheme(s: Scheme, mode: "light" | "dark"): Theme {
-  const light = mode === "light";
-  return {
-    ...(light ? baseLightTheme : baseDarkTheme),
-    background: s.surface,
-    onBackground: s.onSurface,
-    onBackgroundMuted: s.onSurfaceVariant,
-    container: light ? s.surfaceContainer : s.surfaceContainerHigh,
-    onContainer: s.onSurface,
-    surface: s.surfaceContainerLow,
-    onSurface: light ? s.onSurfaceVariant : s.onSurface,
-    outline: light ? s.outlineVariant : s.outline,
-    divider: light ? s.surfaceContainerHighest : s.outlineVariant,
-    primary: s.primary,
-    onPrimary: s.onPrimary,
-    primaryContainer: s.primaryContainer,
-    onPrimaryContainer: s.onPrimaryContainer,
-    tonal: s.secondaryContainer,
-    onTonal: s.onSecondaryContainer,
-    tonalContainer: s.secondaryContainer,
-    onTonalContainer: light ? s.onSecondaryFixed : s.onSecondaryContainer,
-    error: s.error,
-    onError: s.onError,
-    errorContainer: s.errorContainer,
-    onErrorContainer: s.onErrorContainer,
-    inverseSurface: s.inverseSurface,
-    inverseOnSurface: s.inverseOnSurface,
-    inversePrimary: s.inversePrimary,
-  };
-}
-
-export const lightTheme = toAnvilTheme(material.schemes.light, "light");
-export const darkTheme = toAnvilTheme(material.schemes.dark, "dark");
+export const darkTheme: Theme = {
+  ...baseDarkTheme,
+  background: "#161312",
+  onBackground: "#E9E2E0",
+  onBackgroundMuted: "#CEC5C3",
+  container: "#2E2A28",
+  onContainer: "#E9E2E0",
+  surface: "#1F1B1A",
+  onSurface: "#E9E2E0",
+  outline: "#978F8D",
+  divider: "#4C4644",
+  primary: "#FE8167",
+  onPrimary: "#3D0B03",
+  primaryContainer: "#89240F",
+  onPrimaryContainer: "#FEE0DA",
+  tonal: "#703326",
+  onTonal: "#FEE0D9",
+  tonalContainer: "#703326",
+  onTonalContainer: "#FEE0D9",
+  error: "#FFB4AB",
+  onError: "#690005",
+  errorContainer: "#93000A",
+  onErrorContainer: "#FFDAD6",
+  inverseSurface: "#E9E2E0",
+  inverseOnSurface: "#34302F",
+  inversePrimary: "#AF2E13",
+};

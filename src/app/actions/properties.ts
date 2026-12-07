@@ -8,9 +8,12 @@ import { validatePropertyInput } from "@/lib/properties";
 import {
   isSelectType,
   MAX_PROPERTIES,
+  optionIds,
   switchableTypes,
   type ActionResult,
+  type DefaultValue,
   type PropertyType,
+  type PropertyValue,
 } from "@/lib/types";
 import { isUuid } from "@/lib/users";
 
@@ -26,7 +29,20 @@ export async function saveProperty(raw: unknown): Promise<ActionResult> {
 
   const result = validatePropertyInput(raw);
   if (!result.ok) return result;
-  const { id, name, type, icon, required, showInList, options, min, max, prefix } = result.input;
+  const {
+    id,
+    name,
+    type,
+    icon,
+    required,
+    showInList,
+    options,
+    min,
+    max,
+    prefix,
+    relativeDates,
+    defaultValue,
+  } = result.input;
 
   try {
     const outcome = await transaction(async (client): Promise<ActionResult | null> => {
@@ -46,9 +62,9 @@ export async function saveProperty(raw: unknown): Promise<ActionResult> {
         const inserted = await client.query<{ id: string }>(
           `INSERT INTO task_properties
              (user_id, name, type, icon, required, show_in_list, min_value, max_value, prefix,
-              position)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-          [me.id, name, type, icon, required, showInList, min, max, prefix, rows[0].next],
+              relative_dates, position)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+          [me.id, name, type, icon, required, showInList, min, max, prefix, relativeDates, rows[0].next],
         );
         propertyId = inserted.rows[0].id;
       } else {
@@ -65,9 +81,9 @@ export async function saveProperty(raw: unknown): Promise<ActionResult> {
         await client.query(
           `UPDATE task_properties
               SET name = $2, type = $3, icon = $4, required = $5, show_in_list = $6,
-                  min_value = $7, max_value = $8, prefix = $9
+                  min_value = $7, max_value = $8, prefix = $9, relative_dates = $10
             WHERE id = $1`,
-          [id, name, type, icon, required, showInList, min, max, prefix],
+          [id, name, type, icon, required, showInList, min, max, prefix, relativeDates],
         );
         propertyId = id;
       }
@@ -75,6 +91,7 @@ export async function saveProperty(raw: unknown): Promise<ActionResult> {
       if (isSelectType(type)) {
         await saveOptions(client, propertyId, options);
       }
+      await saveDefault(client, propertyId, type, defaultValue);
       if (id && type === "select") {
         // From multi-select: keep each task's first chosen option.
         await client.query(
@@ -145,6 +162,35 @@ async function saveOptions(
       );
     }
   }
+}
+
+/**
+ * Stores a property's default. Select types arrive as option labels, so this
+ * comes after the options are saved, when every option has its id.
+ */
+async function saveDefault(
+  client: PoolClient,
+  propertyId: string,
+  type: PropertyType,
+  value: DefaultValue | null,
+) {
+  let stored = value;
+  if (isSelectType(type) && value !== null) {
+    const { rows } = await client.query<{ id: string; label: string }>(
+      "SELECT id, label FROM task_property_options WHERE property_id = $1",
+      [propertyId],
+    );
+    const ids = optionIds(value as PropertyValue).flatMap((label) => {
+      const row = rows.find((r) => r.label === label);
+      return row ? [row.id] : [];
+    });
+    stored = type === "select" ? (ids[0] ?? null) : ids.length ? ids : null;
+  }
+  // As JSON text: pg would send a string as-is and an array as a Postgres array.
+  await client.query("UPDATE task_properties SET default_value = $2 WHERE id = $1", [
+    propertyId,
+    stored === null ? null : JSON.stringify(stored),
+  ]);
 }
 
 /** Deletes a property and, with it, its options and every task's value for it. */

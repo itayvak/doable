@@ -9,9 +9,9 @@ import type { ActionResult } from "./types";
  * useFormAction: `invalid(name)` / `error(name)` for each Field, `message`
  * for the form, and `clear(name)` once a field is edited.
  */
-export function useAction<Args extends unknown[]>(
-  action: (...args: Args) => Promise<ActionResult>,
-  onSuccess?: () => void,
+export function useAction<Args extends unknown[], Result extends ActionResult = ActionResult>(
+  action: (...args: Args) => Promise<Result>,
+  onSuccess?: (result: Extract<Result, { ok: true }>) => void,
 ) {
   const [result, setResult] = useState<ActionResult | null>(null);
   const [pending, startTransition] = useTransition();
@@ -33,7 +33,7 @@ export function useAction<Args extends unknown[]>(
       startTransition(async () => {
         const next = await action(...args);
         setResult(next);
-        if (next.ok) onSuccess?.();
+        if (next.ok) onSuccess?.(next as Extract<Result, { ok: true }>);
       });
     },
   };
