@@ -21,3 +21,4 @@ steps:
       # Push straight to the homelab over Tailscale, skipping Cloudflare's 100 MB upload limit.
       - echo "100.73.163.72 registry.itayvak.com" >> /etc/hosts
       - /kaniko/plugin.sh
+
