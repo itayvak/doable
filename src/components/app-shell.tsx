@@ -143,9 +143,16 @@ function Frame({
     </Menu>
   );
 
-  // The same list is the sidebar on wide screens and the drawer's content on narrow ones.
-  const navigation = (header: ReactNode, className?: string) => (
-    <NavigationList aria-label="Main" className={className} header={header} footer={userMenu} resizable>
+  // The same list is the sidebar on wide screens and the drawer's content on
+  // narrow ones. Only the sidebar is resizable: in the drawer it fills the popup.
+  const navigation = (header: ReactNode, sidebar = false) => (
+    <NavigationList
+      aria-label="Main"
+      className={sidebar ? "shell-sidebar" : undefined}
+      header={header}
+      footer={userMenu}
+      resizable={sidebar}
+    >
       {PAGES.map(({ href, label, icon }) => (
         <NavigationListItem
           key={href}
@@ -229,7 +236,7 @@ function Frame({
         <Typography type="h6" as="span" className="shell-brand">
           Doable
         </Typography>,
-        "shell-sidebar",
+        true,
       )}
 
       <main className="shell-main">

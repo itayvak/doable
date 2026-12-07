@@ -158,36 +158,36 @@ export function TaskList({
 
   return (
     <div className="page">
-      <div className="section-header">
-        <div className="grow">
-          <Typography type="h4" as="h1">
-            {view?.name ?? "All Tasks"}
-          </Typography>
+      <div className="view-header">
+        <Typography type="h4" as="h1" className="view-header-title">
+          {view?.name ?? "All Tasks"}
+        </Typography>
+        <div className="view-header-controls">
+          <Button
+            fillType={filterCount ? "filled" : "outlined"}
+            color={filterCount ? "tonal" : "primary"}
+            startIcon="filter_list"
+            onClick={() => setFiltersOpen(true)}
+          >
+            {filterCount ? `Filters (${filterCount})` : "Filters"}
+          </Button>
+          <Button
+            fillType={sortCount ? "filled" : "outlined"}
+            color={sortCount ? "tonal" : "primary"}
+            startIcon="sort"
+            onClick={() => setSortOpen(true)}
+          >
+            {sortCount ? `Sort (${sortCount})` : "Sort"}
+          </Button>
+          <Button
+            fillType={groupProperty ? "filled" : "outlined"}
+            color={groupProperty ? "tonal" : "primary"}
+            startIcon="view_agenda"
+            onClick={() => setGroupOpen(true)}
+          >
+            {groupProperty ? `${board ? "Columns" : "Group"}: ${groupProperty.name}` : "Group by"}
+          </Button>
         </div>
-        <Button
-          fillType={filterCount ? "filled" : "outlined"}
-          color={filterCount ? "tonal" : "primary"}
-          startIcon="filter_list"
-          onClick={() => setFiltersOpen(true)}
-        >
-          {filterCount ? `Filters (${filterCount})` : "Filters"}
-        </Button>
-        <Button
-          fillType={sortCount ? "filled" : "outlined"}
-          color={sortCount ? "tonal" : "primary"}
-          startIcon="sort"
-          onClick={() => setSortOpen(true)}
-        >
-          {sortCount ? `Sort (${sortCount})` : "Sort"}
-        </Button>
-        <Button
-          fillType={groupProperty ? "filled" : "outlined"}
-          color={groupProperty ? "tonal" : "primary"}
-          startIcon="view_agenda"
-          onClick={() => setGroupOpen(true)}
-        >
-          {groupProperty ? `${board ? "Columns" : "Group"}: ${groupProperty.name}` : "Group by"}
-        </Button>
         {view && (
           <ViewMenu
             view={view}

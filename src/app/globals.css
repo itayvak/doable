@@ -41,11 +41,6 @@ body {
   height: 100dvh;
 }
 
-.shell-sidebar.avl-navigation-list {
-  width: 260px;
-  flex-shrink: 0;
-}
-
 .shell-brand {
   padding: var(--avl-spacing-x2) var(--avl-spacing-x4);
 }
@@ -168,6 +163,35 @@ body {
   flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--avl-spacing-x4);
+}
+
+/* A task list's title, its Filters / Sort / Group by buttons, and the view's
+   menu on one line; when that's too narrow, the buttons move below the title */
+.view-header {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--avl-spacing-x2) var(--avl-spacing-x4);
+}
+
+.view-header-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.view-header-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--avl-spacing-x2);
+}
+
+@container (width < 640px) {
+  .view-header-controls {
+    order: 1;
+    flex-basis: 100%;
+  }
 }
 
 /* Task properties: the options editor */
