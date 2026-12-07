@@ -774,9 +774,11 @@ body {
   padding-bottom: var(--avl-spacing-x2);
 }
 
-/* Fixed width, and as tall as the tallest, so a whole column takes drops */
+/* At least 300px, sharing any spare width evenly so a few columns fill the
+   page; more than fit stay at 300px and scroll. As tall as the tallest, so a
+   whole column takes drops */
 .task-board .task-group.avl-card {
-  flex: 0 0 280px;
+  flex: 1 0 300px;
   min-height: 160px;
 }
 
