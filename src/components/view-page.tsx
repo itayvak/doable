@@ -20,7 +20,7 @@ export function ViewPage({ tasks, properties }: { tasks: Task[]; properties: Tas
   if (!view) {
     return (
       <div className="page">
-        <Typography type="h4" as="h1">
+        <Typography type="h4" as="h1" className="page-title">
           View not found
         </Typography>
         <Card>

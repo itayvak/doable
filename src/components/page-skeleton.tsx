@@ -9,7 +9,7 @@ import { Skeleton, Typography } from "anvilui";
 export function PageSkeleton({ title, rows = 4 }: { title: string; rows?: number }) {
   return (
     <div className="page" aria-busy="true">
-      <Typography type="h4" as="h1">
+      <Typography type="h4" as="h1" className="page-title">
         {title}
       </Typography>
       <div className="skeleton-rows">

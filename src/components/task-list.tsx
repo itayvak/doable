@@ -159,7 +159,7 @@ export function TaskList({
   return (
     <div className="page">
       <div className="view-header">
-        <Typography type="h4" as="h1" className="view-header-title">
+        <Typography type="h4" as="h1" className="page-title view-header-title">
           {view?.name ?? "All Tasks"}
         </Typography>
         <div className="view-header-controls">

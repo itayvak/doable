@@ -81,11 +81,9 @@ export function PropertiesPage({ properties }: { properties: TaskProperty[] }) {
   return (
     <div className="page">
       <div className="section-header">
-        <div className="grow">
-          <Typography type="h4" as="h1">
-            Task Properties
-          </Typography>
-        </div>
+        <Typography type="h4" as="h1" className="page-title grow">
+          Task Properties
+        </Typography>
         <Button
           startIcon="add"
           disabled={properties.length >= MAX_PROPERTIES}

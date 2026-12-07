@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import {
   AppBar,
   Avatar,
@@ -40,6 +40,18 @@ const PAGES: { href: string; label: string; icon: MaterialSymbol }[] = [
   { href: "/properties", label: "Properties", icon: "tune" },
 ];
 
+/**
+ * The current page's title, which the app bar shows on narrow screens in place
+ * of the page's own heading.
+ */
+function pageTitle(pathname: string, views: TaskView[]): string {
+  if (pathname === "/") return "All Tasks";
+  if (pathname === "/properties") return "Task Properties";
+  const viewId = pathname.match(/^\/views\/([^/]+)$/)?.[1];
+  if (viewId) return views.find((view) => view.id === viewId)?.name ?? "View not found";
+  return "Doable";
+}
+
 const COLOR_MODES: { value: ColorModeSetting; label: string; icon: MaterialSymbol }[] = [
   { value: "system", label: "System", icon: "brightness_auto" },
   { value: "light", label: "Light", icon: "light_mode" },
@@ -48,9 +60,10 @@ const COLOR_MODES: { value: ColorModeSetting; label: string; icon: MaterialSymbo
 
 /**
  * The frame around every logged-in page: a sidebar on wide screens, and on
- * narrow ones an app bar whose menu button opens the same list in a drawer
- * (CSS shows one). The list has the pages, then the user's views, and ends
- * with the user's menu.
+ * narrow ones an app bar with the page's title, whose menu button opens the
+ * same list in a drawer (CSS shows one). The list has the pages, then the
+ * user's views; the user's menu ends the sidebar, and on narrow screens is
+ * behind their picture at the end of the app bar.
  */
 export function AppShell({
   user,
@@ -92,29 +105,19 @@ function Frame({
   const [dialog, setDialog] = useState<"settings" | "users" | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const avatarSrc = user.avatarUrl ?? undefined;
-  const openDialog = (name: "settings" | "users") => {
-    setDrawerOpen(false);
-    setDialog(name);
-  };
 
-  const userMenu = (
+  // The user's menu: at the foot of the sidebar on wide screens, and behind
+  // their picture at the end of the app bar on narrow ones.
+  const userMenu = (trigger: ReactElement, side: "top" | "bottom", align: "start" | "end") => (
     <Menu>
-      <MenuTrigger
-        render={
-          <NavigationListItem
-            label={user.username}
-            start={<Avatar name={user.username} src={avatarSrc} size="small" aria-hidden />}
-            render={<button type="button" />}
-          />
-        }
-      />
-      <MenuPopup side="top" align="start">
+      <MenuTrigger render={trigger} />
+      <MenuPopup side={side} align={align}>
         <MenuGroup>
-          <MenuItem startIcon="account_circle" onClick={() => openDialog("settings")}>
+          <MenuItem startIcon="account_circle" onClick={() => setDialog("settings")}>
             Account
           </MenuItem>
           {user.isAdmin && (
-            <MenuItem startIcon="group" onClick={() => openDialog("users")}>
+            <MenuItem startIcon="group" onClick={() => setDialog("users")}>
               Manage users
             </MenuItem>
           )}
@@ -150,7 +153,18 @@ function Frame({
       aria-label="Main"
       className={sidebar ? "shell-sidebar" : undefined}
       header={header}
-      footer={userMenu}
+      footer={
+        sidebar &&
+        userMenu(
+          <NavigationListItem
+            label={user.username}
+            start={<Avatar name={user.username} src={avatarSrc} size="small" aria-hidden />}
+            render={<button type="button" />}
+          />,
+          "top",
+          "start",
+        )
+      }
       resizable={sidebar}
     >
       {PAGES.map(({ href, label, icon }) => (
@@ -211,7 +225,8 @@ function Frame({
   return (
     <div className="shell">
       <AppBar
-        label="Doable"
+        label={pageTitle(pathname, views)}
+        labelAs="h1"
         className="shell-app-bar"
         start={
           <NavigationDrawer open={drawerOpen} onOpenChange={setDrawerOpen}>
@@ -230,6 +245,11 @@ function Frame({
             </NavigationDrawerPopup>
           </NavigationDrawer>
         }
+        end={userMenu(
+          <Avatar clickable name={user.username} src={avatarSrc} size="small" />,
+          "bottom",
+          "end",
+        )}
       />
 
       {navigation(

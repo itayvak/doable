@@ -34,7 +34,8 @@ body {
 }
 
 /* The logged-in frame: a sidebar on wide screens; on narrow ones an app bar
-   whose menu button opens the same list in a drawer */
+   whose menu button opens the same list in a drawer, and which shows the
+   page's title in place of the page's own heading */
 
 .shell {
   display: flex;
@@ -95,6 +96,15 @@ body {
 
   .shell-main {
     padding: var(--avl-spacing-x4);
+  }
+
+  .shell-main .page-title {
+    display: none;
+  }
+
+  /* With the title gone, the header's buttons stay at its end */
+  .section-header {
+    justify-content: flex-end;
   }
 }
 
@@ -191,6 +201,15 @@ body {
   .view-header-controls {
     order: 1;
     flex-basis: 100%;
+  }
+}
+
+/* On narrow screens the title is in the app bar, so the buttons have the
+   line to themselves, with the view's menu at its end */
+@media (width < 840px) {
+  .view-header-controls {
+    order: 0;
+    flex: 1;
   }
 }
 
