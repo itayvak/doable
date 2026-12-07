@@ -350,7 +350,7 @@ function Tasks({
         onClick={() => edit(task)}
         label={
           <button type="button" className="task-title" aria-label={`Edit ${task.title}`}>
-            {task.title}
+            <span className="task-title-text">{task.title}</span>
           </button>
         }
         description={chips.length ? <span className="value-chips">{chips}</span> : undefined}

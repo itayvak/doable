@@ -563,7 +563,26 @@ body {
 
 .task-title {
   all: unset;
+  display: block;
   cursor: pointer;
+}
+
+/*
+ * Long titles wrap, up to 3 lines before they're cut off; so do long words,
+ * like links. The clamp is on a span in the button, as a button lays out as
+ * one box that a clamp around it can't cut.
+ */
+.task-row .avl-list-item-label {
+  white-space: normal;
+}
+
+.task-title-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow-wrap: anywhere;
 }
 
 .task-title:focus-visible {
