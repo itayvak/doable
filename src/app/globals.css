@@ -43,7 +43,51 @@ body {
 }
 
 .shell-brand {
-  padding: var(--avl-spacing-x2) var(--avl-spacing-x4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--avl-spacing-x2);
+  padding: var(--avl-spacing-x2) var(--avl-spacing-x2) var(--avl-spacing-x2) var(--avl-spacing-x4);
+}
+
+/* Hiding the sidebar slides it off the start edge while the button that
+   brings it back slides in, and the page widens to fill the space */
+.shell-sidebar.avl-navigation-list,
+.shell-rail {
+  transition-duration: var(--avl-ease-length-normal);
+  transition-timing-function: var(--avl-ease-smooth);
+}
+
+.shell-sidebar.avl-navigation-list {
+  transition-property: margin-inline-start;
+}
+
+.shell[data-sidebar-collapsed] .shell-sidebar.avl-navigation-list {
+  margin-inline-start: calc(var(--shell-sidebar-width) * -1);
+}
+
+.shell-rail {
+  flex-shrink: 0;
+  width: 0;
+  overflow: hidden;
+  background-color: var(--avl-color-surface);
+  transition-property: width;
+}
+
+.shell[data-sidebar-collapsed] .shell-rail {
+  width: calc(var(--avl-spacing-x10) + var(--avl-spacing-x2) * 2);
+}
+
+.shell-rail-content {
+  width: max-content;
+  padding: var(--avl-spacing-x2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell-sidebar.avl-navigation-list,
+  .shell-rail {
+    transition: none;
+  }
 }
 
 .shell-main {
@@ -86,7 +130,8 @@ body {
     flex-direction: column;
   }
 
-  .shell-sidebar.avl-navigation-list {
+  .shell-sidebar.avl-navigation-list,
+  .shell-rail {
     display: none;
   }
 

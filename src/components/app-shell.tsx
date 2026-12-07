@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import {
   AppBar,
   Avatar,
@@ -52,6 +52,11 @@ function pageTitle(pathname: string, views: TaskView[]): string {
   return "Doable";
 }
 
+/** Remembers whether the sidebar is hidden on wide screens, so it's drawn that way from the server. */
+export const SIDEBAR_COOKIE = "sidebar";
+/** The sidebar's width until it's dragged, in px (NavigationList's default). */
+const SIDEBAR_WIDTH = 280;
+
 const COLOR_MODES: { value: ColorModeSetting; label: string; icon: MaterialSymbol }[] = [
   { value: "system", label: "System", icon: "brightness_auto" },
   { value: "light", label: "Light", icon: "light_mode" },
@@ -63,13 +68,15 @@ const COLOR_MODES: { value: ColorModeSetting; label: string; icon: MaterialSymbo
  * narrow ones an app bar with the page's title, whose menu button opens the
  * same list in a drawer (CSS shows one). The list has the pages, then the
  * user's views; the user's menu ends the sidebar, and on narrow screens is
- * behind their picture at the end of the app bar.
+ * behind their picture at the end of the app bar. The sidebar can be hidden,
+ * leaving a button to bring it back.
  */
 export function AppShell({
   user,
   properties,
   views,
   taskCounts,
+  sidebarCollapsed,
   children,
 }: {
   user: PublicUser;
@@ -77,11 +84,18 @@ export function AppShell({
   views: TaskView[];
   /** By view id, for the views whose count shows in the sidebar. */
   taskCounts: Record<string, number>;
+  /** The sidebar starts hidden (from SIDEBAR_COOKIE). */
+  sidebarCollapsed: boolean;
   children: React.ReactNode;
 }) {
   return (
     <ViewsProvider views={views}>
-      <Frame user={user} properties={properties} taskCounts={taskCounts}>
+      <Frame
+        user={user}
+        properties={properties}
+        taskCounts={taskCounts}
+        sidebarCollapsed={sidebarCollapsed}
+      >
         {children}
       </Frame>
     </ViewsProvider>
@@ -92,11 +106,13 @@ function Frame({
   user,
   properties,
   taskCounts,
+  sidebarCollapsed,
   children,
 }: {
   user: PublicUser;
   properties: TaskProperty[];
   taskCounts: Record<string, number>;
+  sidebarCollapsed: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -105,6 +121,26 @@ function Frame({
   const [dialog, setDialog] = useState<"settings" | "users" | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const avatarSrc = user.avatarUrl ?? undefined;
+
+  // Hidden by sliding it off the start edge, rather than unmounted, so it keeps
+  // the width it was dragged to. Its width is kept here so the CSS knows how far.
+  const [collapsed, setCollapsed] = useState(sidebarCollapsed);
+  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_WIDTH);
+  const hideButton = useRef<HTMLButtonElement>(null);
+  const showButton = useRef<HTMLButtonElement>(null);
+  const toggled = useRef(false);
+  const setSidebarCollapsed = (next: boolean) => {
+    setCollapsed(next);
+    toggled.current = true;
+    document.cookie = `${SIDEBAR_COOKIE}=${next ? "collapsed" : "expanded"}; path=/; max-age=31536000; samesite=lax`;
+  };
+  // The button that was clicked goes away, so focus moves to the one that takes its place.
+  useEffect(() => {
+    if (!toggled.current) return;
+    toggled.current = false;
+    // Without scrolling: the button is still sliding into view.
+    (collapsed ? showButton : hideButton).current?.focus({ preventScroll: true });
+  }, [collapsed]);
 
   // The user's menu: at the foot of the sidebar on wide screens, and behind
   // their picture at the end of the app bar on narrow ones.
@@ -152,6 +188,8 @@ function Frame({
     <NavigationList
       aria-label="Main"
       className={sidebar ? "shell-sidebar" : undefined}
+      // Out of the tab order and hidden from screen readers while slid away.
+      inert={(sidebar && collapsed) || undefined}
       header={header}
       footer={
         sidebar &&
@@ -166,6 +204,11 @@ function Frame({
         )
       }
       resizable={sidebar}
+      {...(sidebar && {
+        width: sidebarWidth,
+        defaultWidth: SIDEBAR_WIDTH,
+        onWidthChange: setSidebarWidth,
+      })}
     >
       {PAGES.map(({ href, label, icon }) => (
         <NavigationListItem
@@ -223,7 +266,11 @@ function Frame({
   );
 
   return (
-    <div className="shell">
+    <div
+      className="shell"
+      data-sidebar-collapsed={collapsed || undefined}
+      style={{ "--shell-sidebar-width": `${sidebarWidth}px` } as React.CSSProperties}
+    >
       <AppBar
         label={pageTitle(pathname, views)}
         labelAs="h1"
@@ -253,11 +300,36 @@ function Frame({
       />
 
       {navigation(
-        <Typography type="h6" as="span" className="shell-brand">
-          Doable
-        </Typography>,
+        <div className="shell-brand">
+          <Typography type="h6" as="span">
+            Doable
+          </Typography>
+          <IconButton
+            ref={hideButton}
+            icon="left_panel_close"
+            aria-label="Hide sidebar"
+            title="Hide sidebar"
+            fillType="text"
+            color="container"
+            onClick={() => setSidebarCollapsed(true)}
+          />
+        </div>,
         true,
       )}
+      {/* Always there, so it can slide in as the sidebar slides out. */}
+      <div className="shell-rail" inert={!collapsed || undefined}>
+        <div className="shell-rail-content">
+          <IconButton
+            ref={showButton}
+            icon="left_panel_open"
+            aria-label="Show sidebar"
+            title="Show sidebar"
+            fillType="text"
+            color="container"
+            onClick={() => setSidebarCollapsed(false)}
+          />
+        </div>
+      </div>
 
       <main className="shell-main">
         <OfflineBanner />
