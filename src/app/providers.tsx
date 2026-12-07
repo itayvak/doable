@@ -2,6 +2,7 @@
 
 import { AnvilRoot } from "anvilui";
 import "anvilui/styles.css";
+import { ThemeColor } from "@/components/theme-color";
 import { darkTheme, lightTheme } from "@/theme/theme";
 
 export function Providers({ children }: { children: React.ReactNode }) {
@@ -12,6 +13,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       lightTheme={lightTheme}
       darkTheme={darkTheme}
     >
+      <ThemeColor />
       {children}
     </AnvilRoot>
   );

@@ -11,6 +11,7 @@ export const metadata: Metadata = {
 };
 
 // Tints the browser and installed app's title bar to match the background.
+// This follows the OS; ThemeColor switches it to the mode picked in the app.
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#FCF9F8" },
