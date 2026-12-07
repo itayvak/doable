@@ -13,11 +13,14 @@ export function OptionChip({
   option,
   icon,
   propertyName,
+  prefix,
 }: {
   option: PropertyOption;
   icon?: MaterialSymbol;
   /** Shown on hover, so the chip says which property it belongs to. */
   propertyName?: string;
+  /** Shown right before the label, like "Status: ". */
+  prefix?: string;
 }) {
   return (
     <InputChip
@@ -27,6 +30,7 @@ export function OptionChip({
       className="option-chip"
       data-option-color={option.color}
     >
+      {prefix}
       {option.label}
     </InputChip>
   );

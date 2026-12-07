@@ -26,7 +26,7 @@ export async function saveProperty(raw: unknown): Promise<ActionResult> {
 
   const result = validatePropertyInput(raw);
   if (!result.ok) return result;
-  const { id, name, type, icon, required, showInList, options } = result.input;
+  const { id, name, type, icon, required, showInList, options, min, max, prefix } = result.input;
 
   try {
     const outcome = await transaction(async (client): Promise<ActionResult | null> => {
@@ -45,9 +45,10 @@ export async function saveProperty(raw: unknown): Promise<ActionResult> {
         }
         const inserted = await client.query<{ id: string }>(
           `INSERT INTO task_properties
-             (user_id, name, type, icon, required, show_in_list, position)
-           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-          [me.id, name, type, icon, required, showInList, rows[0].next],
+             (user_id, name, type, icon, required, show_in_list, min_value, max_value, prefix,
+              position)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+          [me.id, name, type, icon, required, showInList, min, max, prefix, rows[0].next],
         );
         propertyId = inserted.rows[0].id;
       } else {
@@ -63,9 +64,10 @@ export async function saveProperty(raw: unknown): Promise<ActionResult> {
         }
         await client.query(
           `UPDATE task_properties
-              SET name = $2, type = $3, icon = $4, required = $5, show_in_list = $6
+              SET name = $2, type = $3, icon = $4, required = $5, show_in_list = $6,
+                  min_value = $7, max_value = $8, prefix = $9
             WHERE id = $1`,
-          [id, name, type, icon, required, showInList],
+          [id, name, type, icon, required, showInList, min, max, prefix],
         );
         propertyId = id;
       }
@@ -161,39 +163,38 @@ export async function deleteProperty(id: string): Promise<ActionResult> {
 }
 
 /**
- * Moves a property one place up or down in the user's order. Visible properties
- * always come before hidden ones, so it only swaps within its own group.
+ * Puts the user's properties in the order of `ids`, which must list each of
+ * them once. Visible properties always come before hidden ones, so each keeps
+ * to its own group.
  */
-export async function moveProperty(id: string, direction: "up" | "down"): Promise<ActionResult> {
+export async function reorderProperties(ids: string[]): Promise<ActionResult> {
   const me = await getCurrentUser();
   if (!me) return SIGNED_OUT;
-  if (!isUuid(id)) return NOT_FOUND;
+  if (!Array.isArray(ids) || !ids.every((id) => typeof id === "string" && isUuid(id))) {
+    return { ok: false, message: "Invalid order." };
+  }
 
-  const found = await transaction(async (client) => {
+  const matched = await transaction(async (client) => {
     const { rows } = await client.query<{ id: string; show_in_list: boolean }>(
-      `SELECT id, show_in_list FROM task_properties WHERE user_id = $1
-        ORDER BY NOT show_in_list, position, created_at FOR UPDATE`,
+      "SELECT id, show_in_list FROM task_properties WHERE user_id = $1 FOR UPDATE",
       [me.id],
     );
-    const from = rows.findIndex((row) => row.id === id);
-    if (from === -1) return false;
-    const to = direction === "up" ? from - 1 : from + 1;
-    if (to < 0 || to >= rows.length || rows[to].show_in_list !== rows[from].show_in_list) {
-      return true;
+    const visible = new Map(rows.map((row) => [row.id, row.show_in_list]));
+    if (ids.length !== rows.length || new Set(ids).size !== ids.length || !ids.every((id) => visible.has(id))) {
+      return false;
     }
-    const ids = rows.map((row) => row.id);
-    [ids[from], ids[to]] = [ids[to], ids[from]];
-    // Renumber everything in display order, which also closes gaps left by deletes.
+    const ordered = [...ids.filter((id) => visible.get(id)), ...ids.filter((id) => !visible.get(id))];
+    // Renumber everything, which also closes gaps left by deletes.
     await client.query(
       `UPDATE task_properties p SET position = o.position - 1
          FROM unnest($1::uuid[]) WITH ORDINALITY AS o(id, position)
         WHERE p.id = o.id`,
-      [ids],
+      [ordered],
     );
     return true;
   });
-  if (!found) return NOT_FOUND;
 
+  // Refresh either way: on a mismatch the page is out of date.
   refresh();
-  return { ok: true };
+  return matched ? { ok: true } : { ok: false, message: "Your properties changed. Try again." };
 }

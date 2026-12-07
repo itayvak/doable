@@ -14,6 +14,8 @@ body {
 
 .form {
   display: grid;
+  /* Not `auto`, which would grow to fit side-by-side inputs' default widths. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--avl-spacing-x4);
 }
 
@@ -287,8 +289,44 @@ body {
   width: min(320px, calc(100vw - var(--avl-spacing-x8)));
 }
 
-.value-popover[data-wide] {
-  width: min(480px, calc(100vw - var(--avl-spacing-x8)));
+/*
+ * Long text: as wide as the sheet's form, which the popover is anchored across.
+ * Selected as specifically as anvilui's popover rule, plus one, to lift its max-width.
+ */
+.avl-popover-popup.avl-menu-popup.value-popover[data-wide] {
+  box-sizing: border-box;
+  width: var(--anchor-width, min(480px, calc(100vw - var(--avl-spacing-x8))));
+  max-width: none;
+}
+
+/*
+ * anvilui's textarea sizes to its text (field-sizing: content), so `rows`
+ * doesn't set its height. Starts at about ten lines, grows to half the screen.
+ */
+.value-popover .long-text-field textarea {
+  min-height: calc(var(--avl-spacing-x6) * 10 + var(--avl-spacing-x8));
+  max-height: 50dvh;
+}
+
+.checklist-editor {
+  display: grid;
+  gap: var(--avl-spacing-x2);
+  max-height: 50dvh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checklist-row {
+  display: flex;
+  align-items: center;
+  gap: var(--avl-spacing-x2);
+}
+
+.checklist-row[data-done] input {
+  color: var(--avl-color-on-background-muted);
+  text-decoration: line-through;
 }
 
 .value-popover-title {
@@ -333,6 +371,12 @@ body {
 /* Property icons */
 
 .name-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--avl-spacing-x3);
+}
+
+.range-row {
   display: flex;
   align-items: flex-start;
   gap: var(--avl-spacing-x3);
@@ -423,6 +467,40 @@ body {
   width: 100%;
   height: 56px;
   border-radius: var(--avl-radius-medium);
+}
+
+/* Property list: a drag handle before each property's icon */
+
+.property-row-start {
+  display: flex;
+  align-items: center;
+  gap: var(--avl-spacing-x2);
+}
+
+.drag-handle {
+  display: flex;
+  margin: 0 0 0 calc(-1 * var(--avl-spacing-x2));
+  padding: var(--avl-spacing-x2) 0;
+  border: none;
+  border-radius: var(--avl-radius-small);
+  background: none;
+  color: inherit;
+  cursor: grab;
+  touch-action: none;
+}
+
+.drag-handle:focus-visible {
+  outline: 2px solid var(--avl-color-primary);
+}
+
+/* The row being dragged floats above the others */
+.avl-list-item {
+  transition: box-shadow 200ms var(--avl-ease-out);
+  border-radius: var(--avl-radius-medium);
+}
+.avl-list-item[data-dnd-dragging] {
+  box-shadow: var(--avl-shadow-medium);
+  background-color: var(--avl-color-background);
 }
 
 /* Property list subtitle: type, then small Required / Hidden icons */

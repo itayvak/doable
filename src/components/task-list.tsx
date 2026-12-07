@@ -10,7 +10,7 @@ import {
   ListItem,
   Typography,
 } from "anvilui";
-import { type PropertyValue, type Task, type TaskProperty } from "@/lib/types";
+import { chipPrefix, optionIds, type PropertyValue, type Task, type TaskProperty } from "@/lib/types";
 import { formatValue } from "@/lib/format-value";
 import { useSetTaskDone } from "@/lib/use-set-task-done";
 import { OptionChip } from "./option-chip";
@@ -108,10 +108,14 @@ function Tasks({ tasks, properties }: { tasks: Task[]; properties: TaskProperty[
   );
 }
 
-/** One property's value as chips: one per chosen option, or one with the formatted value. */
+/**
+ * One property's value as chips, each led by the property's prefix: one per
+ * chosen option, or one with the formatted value.
+ */
 function valueChips(property: TaskProperty, value: PropertyValue) {
+  const prefix = chipPrefix(property);
   if (property.type === "select" || property.type === "multi_select") {
-    const ids = Array.isArray(value) ? value : [value];
+    const ids = optionIds(value);
     return property.options
       .filter((o) => ids.includes(o.id))
       .map((o) => (
@@ -120,6 +124,7 @@ function valueChips(property: TaskProperty, value: PropertyValue) {
           option={o}
           icon={property.icon}
           propertyName={property.name}
+          prefix={prefix}
         />
       ));
   }
@@ -132,7 +137,10 @@ function valueChips(property: TaskProperty, value: PropertyValue) {
       className="value-chip"
     >
       {/* Dates are formatted in the viewer's locale, which the server can't know. */}
-      <span suppressHydrationWarning>{formatValue(property, value)}</span>
+      <span suppressHydrationWarning>
+        {prefix}
+        {formatValue(property, value)}
+      </span>
     </InputChip>
   );
 }

@@ -43,13 +43,18 @@ CREATE TABLE IF NOT EXISTS task_properties (
   user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name       text NOT NULL CHECK (length(name) BETWEEN 1 AND 50),
   type       text NOT NULL CONSTRAINT task_properties_type_check CHECK (type IN
-               ('text', 'long_text', 'number', 'date', 'datetime', 'select', 'multi_select')),
+               ('text', 'long_text', 'number', 'boolean', 'date', 'datetime', 'select', 'multi_select', 'checklist')),
   -- A Material Symbol name, shown next to the property everywhere.
   icon       text NOT NULL,
   -- New tasks must have a value for it.
   required   boolean NOT NULL DEFAULT false,
   -- Off: the task sheet tucks its chip behind a "more" chip.
   show_in_list boolean NOT NULL DEFAULT true,
+  -- Number properties: the lowest and highest value a task may have. NULL for no limit.
+  min_value  double precision,
+  max_value  double precision,
+  -- Shown before the value on the task list's chips. NULL: the name and a colon.
+  prefix     text CHECK (length(prefix) <= 50),
   position   integer NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
@@ -64,14 +69,23 @@ UPDATE task_properties SET icon = CASE type
 ALTER TABLE task_properties ALTER COLUMN icon SET NOT NULL;
 ALTER TABLE task_properties ADD COLUMN IF NOT EXISTS required boolean NOT NULL DEFAULT false;
 ALTER TABLE task_properties ADD COLUMN IF NOT EXISTS show_in_list boolean NOT NULL DEFAULT true;
--- Databases from before long_text existed have the old list of types.
+ALTER TABLE task_properties ADD COLUMN IF NOT EXISTS min_value double precision;
+ALTER TABLE task_properties ADD COLUMN IF NOT EXISTS max_value double precision;
+ALTER TABLE task_properties ADD COLUMN IF NOT EXISTS prefix text CHECK (length(prefix) <= 50);
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'task_properties_range_check') THEN
+    ALTER TABLE task_properties ADD CONSTRAINT task_properties_range_check
+      CHECK (min_value <= max_value);
+  END IF;
+END $$;
+-- Databases from before long_text, boolean or checklist existed have an older list of types.
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint
                   WHERE conname = 'task_properties_type_check'
-                    AND pg_get_constraintdef(oid) LIKE '%long_text%') THEN
+                    AND pg_get_constraintdef(oid) LIKE '%checklist%') THEN
     ALTER TABLE task_properties DROP CONSTRAINT IF EXISTS task_properties_type_check;
     ALTER TABLE task_properties ADD CONSTRAINT task_properties_type_check CHECK (type IN
-      ('text', 'long_text', 'number', 'date', 'datetime', 'select', 'multi_select'));
+      ('text', 'long_text', 'number', 'boolean', 'date', 'datetime', 'select', 'multi_select', 'checklist'));
   END IF;
 END $$;
 
@@ -99,8 +113,8 @@ CREATE TABLE IF NOT EXISTS tasks (
 CREATE INDEX IF NOT EXISTS tasks_user_id_idx ON tasks (user_id, created_at);
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
 
--- Text, number, date and datetime values: one row per task and property,
--- using the column for the property's type. No row means no value.
+-- Text, number, boolean, date and datetime values: one row per task and
+-- property, using the column for the property's type. No row means no value.
 CREATE TABLE IF NOT EXISTS task_values (
   task_id        uuid NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
   property_id    uuid NOT NULL REFERENCES task_properties(id) ON DELETE CASCADE,
@@ -109,9 +123,22 @@ CREATE TABLE IF NOT EXISTS task_values (
   date_value     date,
   -- Wall-clock time ("tomorrow 9am"), so no time zone.
   datetime_value timestamp,
+  boolean_value  boolean,
   PRIMARY KEY (task_id, property_id),
-  CHECK (num_nonnulls(text_value, number_value, date_value, datetime_value) = 1)
+  CONSTRAINT task_values_check CHECK
+    (num_nonnulls(text_value, number_value, date_value, datetime_value, boolean_value) = 1)
 );
+ALTER TABLE task_values ADD COLUMN IF NOT EXISTS boolean_value boolean;
+-- Databases from before boolean existed don't count it as a value.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                  WHERE conname = 'task_values_check'
+                    AND pg_get_constraintdef(oid) LIKE '%boolean_value%') THEN
+    ALTER TABLE task_values DROP CONSTRAINT IF EXISTS task_values_check;
+    ALTER TABLE task_values ADD CONSTRAINT task_values_check CHECK
+      (num_nonnulls(text_value, number_value, date_value, datetime_value, boolean_value) = 1);
+  END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS task_values_property_id_idx ON task_values (property_id);
 
 -- Select and multi_select values: one row per chosen option.
@@ -123,6 +150,20 @@ CREATE TABLE IF NOT EXISTS task_option_values (
 );
 CREATE INDEX IF NOT EXISTS task_option_values_property_id_idx ON task_option_values (property_id);
 CREATE INDEX IF NOT EXISTS task_option_values_option_id_idx ON task_option_values (option_id);
+
+-- Checklist values: the items of a task's list, like subtasks, in order.
+CREATE TABLE IF NOT EXISTS task_checklist_items (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  task_id     uuid NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  property_id uuid NOT NULL REFERENCES task_properties(id) ON DELETE CASCADE,
+  text        text NOT NULL CHECK (length(text) BETWEEN 1 AND 500),
+  done        boolean NOT NULL DEFAULT false,
+  position    integer NOT NULL
+);
+CREATE INDEX IF NOT EXISTS task_checklist_items_task_id_idx
+  ON task_checklist_items (task_id, property_id, position);
+CREATE INDEX IF NOT EXISTS task_checklist_items_property_id_idx
+  ON task_checklist_items (property_id);
 `;
 
 const globalForDb = globalThis as unknown as {

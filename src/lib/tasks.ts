@@ -1,13 +1,14 @@
 import "server-only";
 import { query } from "./db";
-import type { PropertyValue, Task } from "./types";
+import type { ChecklistItem, PropertyValue, Task } from "./types";
 
 type TaskRow = {
   id: string;
   title: string;
   done: boolean;
-  scalar_values: { property_id: string; value: string | number }[];
+  scalar_values: { property_id: string; value: string | number | boolean }[];
   option_values: { property_id: string; multiple: boolean; option_ids: string[] }[];
+  checklist_values: { property_id: string; items: ChecklistItem[] }[];
 };
 
 /** The user's tasks: open ones first, newest first, with their property values. */
@@ -20,6 +21,7 @@ export async function listTasks(userId: string): Promise<Task[]> {
                         'value', COALESCE(
                           to_json(v.text_value),
                           to_json(v.number_value),
+                          to_json(v.boolean_value),
                           to_json(to_char(v.date_value, 'YYYY-MM-DD')),
                           to_json(to_char(v.datetime_value, 'YYYY-MM-DD"T"HH24:MI'))
                         )))
@@ -39,7 +41,17 @@ export async function listTasks(userId: string): Promise<Task[]> {
                         WHERE ov.task_id = t.id
                         GROUP BY ov.property_id, p.type) g),
               '[]'::json
-            ) AS option_values
+            ) AS option_values,
+            COALESCE(
+              (SELECT json_agg(json_build_object('property_id', g.property_id, 'items', g.items))
+                 FROM (SELECT c.property_id,
+                              json_agg(json_build_object('id', c.id, 'text', c.text, 'done', c.done)
+                                       ORDER BY c.position) AS items
+                         FROM task_checklist_items c
+                        WHERE c.task_id = t.id
+                        GROUP BY c.property_id) g),
+              '[]'::json
+            ) AS checklist_values
        FROM tasks t
       WHERE t.user_id = $1 AND t.deleted_at IS NULL
       ORDER BY t.completed_at IS NOT NULL, t.created_at DESC`,
@@ -52,6 +64,7 @@ export async function listTasks(userId: string): Promise<Task[]> {
     for (const { property_id, multiple, option_ids } of row.option_values) {
       values[property_id] = multiple ? option_ids : option_ids[0];
     }
+    for (const { property_id, items } of row.checklist_values) values[property_id] = items;
     return { id: row.id, title: row.title, done: row.done, values };
   });
 }

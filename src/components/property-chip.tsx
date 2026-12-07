@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   Button,
   Calendar,
+  Checkbox,
   Chip,
+  IconButton,
   Input,
   Menu,
   MenuGroup,
@@ -20,8 +22,14 @@ import {
 } from "anvilui";
 import { formatValue } from "@/lib/format-value";
 import {
+  CHECKLIST_ITEM_MAX_LENGTH,
+  formatRange,
+  isEmptyValue,
   LONG_TEXT_VALUE_MAX_LENGTH,
+  MAX_CHECKLIST_ITEMS,
+  optionIds,
   TEXT_VALUE_MAX_LENGTH,
+  type ChecklistItem,
   type PropertyValue,
   type TaskProperty,
 } from "@/lib/types";
@@ -40,18 +48,20 @@ type Props = {
 /**
  * A chip for one property in the new-task sheet. Shows the property's name
  * until it has a value, then the value. Clicking it opens a menu of options
- * (select types) or a popover with an editor (the rest).
+ * (select types), a yes/no menu (boolean) or a popover with an editor (the rest).
  */
 export function PropertyChip({ property, value, onChange, invalid }: Props) {
-  const hasValue = value !== null && !(Array.isArray(value) && value.length === 0);
+  const chipRef = useRef<HTMLButtonElement>(null);
+  const hasValue = !isEmptyValue(value);
   const text = hasValue
-    ? formatValue(property, value)
+    ? formatValue(property, value!)
     : property.required
       ? `${property.name} *`
       : property.name;
 
   const chip = (
     <Chip
+      ref={chipRef}
       type="button"
       startIcon={property.icon}
       className="property-chip"
@@ -64,7 +74,7 @@ export function PropertyChip({ property, value, onChange, invalid }: Props) {
 
   if (property.type === "select" || property.type === "multi_select") {
     const multiple = property.type === "multi_select";
-    const chosen = Array.isArray(value) ? value : typeof value === "string" ? [value] : [];
+    const chosen = optionIds(value);
     const choose = (id: string) => {
       if (!multiple) return onChange(id);
       const next = chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id];
@@ -102,7 +112,46 @@ export function PropertyChip({ property, value, onChange, invalid }: Props) {
     );
   }
 
-  return <EditorPopover property={property} value={value} onChange={onChange} chip={chip} text={text} />;
+  if (property.type === "boolean") {
+    return (
+      <Menu>
+        <MenuTrigger render={chip}>
+          <span className="chip-text">{text}</span>
+        </MenuTrigger>
+        <MenuPopup align="start">
+          <MenuGroup>
+            {[true, false].map((choice) => (
+              <MenuItem
+                key={String(choice)}
+                endIcon={value === choice ? "check" : undefined}
+                onClick={() => onChange(choice)}
+              >
+                {choice ? "Yes" : "No"}
+              </MenuItem>
+            ))}
+          </MenuGroup>
+          {hasValue && (
+            <MenuGroup>
+              <MenuItem startIcon="close" onClick={() => onChange(null)}>
+                Clear
+              </MenuItem>
+            </MenuGroup>
+          )}
+        </MenuPopup>
+      </Menu>
+    );
+  }
+
+  return (
+    <EditorPopover
+      property={property}
+      value={value}
+      onChange={onChange}
+      chip={chip}
+      chipRef={chipRef}
+      text={text}
+    />
+  );
 }
 
 function EditorPopover({
@@ -110,8 +159,13 @@ function EditorPopover({
   value,
   onChange,
   chip,
+  chipRef,
   text,
-}: Props & { chip: React.ReactElement; text: string }) {
+}: Props & {
+  chip: React.ReactElement;
+  chipRef: React.RefObject<HTMLButtonElement | null>;
+  text: string;
+}) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   // Enter in a text box closes the popover rather than doing nothing.
@@ -122,6 +176,8 @@ function EditorPopover({
     }
   };
   const current = typeof value === "string" ? value : value === null ? "" : String(value);
+  // Long text and task lists get the whole width of the form (the sheet's), for room to write.
+  const wide = property.type === "long_text" || property.type === "checklist";
 
   let editor: React.ReactNode;
   switch (property.type) {
@@ -143,7 +199,7 @@ function EditorPopover({
       editor = (
         <Textarea
           label={property.name}
-          rows={6}
+          className="long-text-field"
           value={current}
           onValueChange={(next) => onChange(next || null)}
           maxLength={LONG_TEXT_VALUE_MAX_LENGTH}
@@ -151,17 +207,29 @@ function EditorPopover({
         />
       );
       break;
-    case "number":
+    case "number": {
+      const range = formatRange(property.min, property.max);
       editor = (
         <Input
-          label={property.name}
+          label={range ? `${property.name} (${range})` : property.name}
           type="number"
           step="any"
+          min={property.min ?? undefined}
+          max={property.max ?? undefined}
           inputMode="decimal"
           value={current}
           onValueChange={(next) => onChange(next || null)}
           onKeyDown={closeOnEnter}
           autoFocus
+        />
+      );
+      break;
+    }
+    case "checklist":
+      editor = (
+        <ChecklistEditor
+          items={Array.isArray(value) ? (value as ChecklistItem[]) : []}
+          onChange={onChange}
         />
       );
       break;
@@ -205,8 +273,9 @@ function EditorPopover({
       <PopoverPopup
         side="top"
         align="start"
+        anchor={wide ? () => acrossForm(chipRef.current) : undefined}
         className="value-popover"
-        data-wide={property.type === "long_text" || undefined}
+        data-wide={wide || undefined}
       >
         <PopoverTitle className="value-popover-title">{property.name}</PopoverTitle>
         {editor}
@@ -227,4 +296,119 @@ function EditorPopover({
       </PopoverPopup>
     </Popover>
   );
+}
+
+let nextItemKey = 0;
+
+/**
+ * A task list's items: a checkbox and text each. Enter adds an item below,
+ * Backspace in an empty one removes it. Blank items are dropped on save.
+ */
+function ChecklistEditor({
+  items,
+  onChange,
+}: {
+  items: ChecklistItem[];
+  onChange: (items: ChecklistItem[] | null) => void;
+}) {
+  const inputs = useRef(new Map<string, HTMLInputElement>());
+  // The item to focus once it's rendered: a new one, or the one above a removed one.
+  const focusNext = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusNext.current) return;
+    inputs.current.get(focusNext.current)?.focus();
+    focusNext.current = null;
+  });
+
+  const update = (index: number, change: Partial<ChecklistItem>) =>
+    onChange(items.map((item, i) => (i === index ? { ...item, ...change } : item)));
+  const add = (at: number) => {
+    if (items.length >= MAX_CHECKLIST_ITEMS) return;
+    const item = { id: `new-${nextItemKey++}`, text: "", done: false };
+    focusNext.current = item.id;
+    onChange([...items.slice(0, at), item, ...items.slice(at)]);
+  };
+  const remove = (index: number) => {
+    const next = items.filter((_, i) => i !== index);
+    focusNext.current = next[Math.max(0, index - 1)]?.id ?? null;
+    onChange(next.length ? next : null);
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>, index: number) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      add(index + 1);
+    } else if (event.key === "Backspace" && !items[index].text) {
+      event.preventDefault();
+      remove(index);
+    }
+  };
+
+  return (
+    <>
+      {items.length > 0 && (
+        <ul className="checklist-editor">
+          {items.map((item, index) => (
+            <li key={item.id} className="checklist-row" data-done={item.done || undefined}>
+              <Checkbox
+                checked={item.done}
+                onCheckedChange={(done) => update(index, { done })}
+                aria-label={`Done: ${item.text || `item ${index + 1}`}`}
+              />
+              <Input
+                ref={(element: HTMLInputElement | null) => {
+                  if (element) inputs.current.set(item.id, element);
+                  else inputs.current.delete(item.id);
+                }}
+                size="small"
+                className="grow"
+                label={`Item ${index + 1}`}
+                value={item.text}
+                onValueChange={(text) => update(index, { text })}
+                onKeyDown={(event) => onKeyDown(event, index)}
+                maxLength={CHECKLIST_ITEM_MAX_LENGTH}
+                autoComplete="off"
+              />
+              <IconButton
+                icon="close"
+                aria-label={`Remove item ${index + 1}`}
+                fillType="text"
+                color="container"
+                size="small"
+                onClick={() => remove(index)}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      <Button
+        fillType="text"
+        startIcon="add"
+        className="start"
+        disabled={items.length >= MAX_CHECKLIST_ITEMS}
+        onClick={() => add(items.length)}
+        autoFocus={items.length === 0}
+      >
+        Add item
+      </Button>
+    </>
+  );
+}
+
+/**
+ * An anchor as wide as the chip's form, at the chip's height, so a popover
+ * placed on it spans the form (its width is in `--anchor-width`) and still
+ * opens next to the chip. Falls back to the chip outside a form.
+ */
+function acrossForm(chip: HTMLElement | null) {
+  const form = chip?.closest("form");
+  if (!chip || !form) return chip;
+  return {
+    contextElement: chip,
+    getBoundingClientRect() {
+      const area = form.getBoundingClientRect();
+      const own = chip.getBoundingClientRect();
+      return new DOMRect(area.x, own.y, area.width, own.height);
+    },
+  };
 }

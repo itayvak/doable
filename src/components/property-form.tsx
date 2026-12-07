@@ -27,8 +27,10 @@ import { saveProperty } from "@/app/actions/properties";
 import {
   isSelectType,
   MAX_OPTIONS,
+  defaultPrefix,
   NAME_MAX_LENGTH,
   OPTION_COLORS,
+  PREFIX_MAX_LENGTH,
   PROPERTY_TYPE_INFO,
   PROPERTY_TYPES,
   switchableTypes,
@@ -71,6 +73,12 @@ export function PropertyForm({
   const icon = pickedIcon ?? PROPERTY_TYPE_INFO[type].icon;
   const [required, setRequired] = useState(property?.required ?? false);
   const [showInList, setShowInList] = useState(property?.showInList ?? true);
+  // Null until edited: then it shows the default, which follows the name.
+  const [prefix, setPrefix] = useState<string | null>(property?.prefix ?? null);
+  const shownPrefix = prefix ?? (name.trim() ? defaultPrefix(name) : "");
+  // Number properties: kept as typed, so a half-typed number isn't lost.
+  const [min, setMin] = useState(property?.min?.toString() ?? "");
+  const [max, setMax] = useState(property?.max?.toString() ?? "");
   const [options, setOptions] = useState<DraftOption[]>(
     () => property?.options.map((o) => ({ key: o.id, ...o })) ?? [],
   );
@@ -108,6 +116,9 @@ export function PropertyForm({
       options: isSelectType(type)
         ? options.map(({ id, label, color }) => ({ id, label, color }))
         : [],
+      prefix: shownPrefix,
+      min: type === "number" ? toNumber(min) : null,
+      max: type === "number" ? toNumber(max) : null,
     });
   };
 
@@ -172,6 +183,57 @@ export function PropertyForm({
           )}
           <FieldError match={invalid("type")}>{error("type")}</FieldError>
         </Field>
+
+        <Field invalid={invalid("prefix")}>
+          <Input
+            label="Prefix"
+            value={shownPrefix}
+            onValueChange={(value) => {
+              setPrefix(value);
+              clear("prefix");
+            }}
+            maxLength={PREFIX_MAX_LENGTH}
+            autoComplete="off"
+          />
+          <FieldDescription>Shown before the value in the task list. Leave empty for none.</FieldDescription>
+          <FieldError match={invalid("prefix")}>{error("prefix")}</FieldError>
+        </Field>
+
+        {type === "number" && (
+          <div className="range-row">
+            <Field invalid={invalid("min")} className="grow">
+              <Input
+                label="Minimum"
+                type="number"
+                step="any"
+                inputMode="decimal"
+                value={min}
+                onValueChange={(value) => {
+                  setMin(value);
+                  clear("min");
+                  clear("max");
+                }}
+                autoComplete="off"
+              />
+              <FieldError match={invalid("min")}>{error("min")}</FieldError>
+            </Field>
+            <Field invalid={invalid("max")} className="grow">
+              <Input
+                label="Maximum"
+                type="number"
+                step="any"
+                inputMode="decimal"
+                value={max}
+                onValueChange={(value) => {
+                  setMax(value);
+                  clear("max");
+                }}
+                autoComplete="off"
+              />
+              <FieldError match={invalid("max")}>{error("max")}</FieldError>
+            </Field>
+          </div>
+        )}
 
         <label className="switch-row">
           Required
@@ -271,4 +333,9 @@ export function PropertyForm({
       </form>
     </>
   );
+}
+
+/** A typed limit as a number, or null when left empty. Not-a-number is left for the server to reject. */
+function toNumber(text: string): number | null {
+  return text.trim() === "" ? null : Number(text);
 }

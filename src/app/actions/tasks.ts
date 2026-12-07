@@ -5,7 +5,13 @@ import type { PoolClient } from "pg";
 import { getCurrentUser } from "@/lib/auth";
 import { query, transaction } from "@/lib/db";
 import { listProperties, validateValue } from "@/lib/properties";
-import { TITLE_MAX_LENGTH, type ActionResult, type PropertyValue, type TaskInput } from "@/lib/types";
+import {
+  TITLE_MAX_LENGTH,
+  type ActionResult,
+  type ChecklistItem,
+  type PropertyValue,
+  type TaskInput,
+} from "@/lib/types";
 import { isUuid } from "@/lib/users";
 
 const SIGNED_OUT: ActionResult = { ok: false, message: "Your session ended. Log in again." };
@@ -16,6 +22,7 @@ const VALUE_COLUMNS = {
   text: "text_value",
   long_text: "text_value",
   number: "number_value",
+  boolean: "boolean_value",
   date: "date_value",
   datetime: "datetime_value",
 } as const;
@@ -70,6 +77,14 @@ async function insertValues(client: PoolClient, taskId: string, values: Value[])
          SELECT $1, $2, unnest($3::uuid[])`,
         [taskId, propertyId, Array.isArray(value) ? value : [value]],
       );
+    } else if (type === "checklist") {
+      const items = value as ChecklistItem[];
+      await client.query(
+        `INSERT INTO task_checklist_items (task_id, property_id, text, done, position)
+         SELECT $1, $2, i.text, i.done, i.position - 1
+           FROM unnest($3::text[], $4::boolean[]) WITH ORDINALITY AS i(text, done, position)`,
+        [taskId, propertyId, items.map((item) => item.text), items.map((item) => item.done)],
+      );
     } else {
       const column = VALUE_COLUMNS[type as keyof typeof VALUE_COLUMNS];
       await client.query(
@@ -118,6 +133,7 @@ export async function updateTask(id: string, raw: unknown): Promise<ActionResult
     if (!rowCount) return false;
     await client.query("DELETE FROM task_values WHERE task_id = $1", [id]);
     await client.query("DELETE FROM task_option_values WHERE task_id = $1", [id]);
+    await client.query("DELETE FROM task_checklist_items WHERE task_id = $1", [id]);
     await insertValues(client, id, result.values);
     return true;
   });

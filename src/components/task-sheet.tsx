@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   BottomSheet,
   BottomSheetClose,
@@ -18,8 +18,15 @@ import {
   useSnackbar,
 } from "anvilui";
 import { createTask, deleteTask, restoreTask, updateTask } from "@/app/actions/tasks";
-import { TITLE_MAX_LENGTH, type PropertyValue, type Task, type TaskProperty } from "@/lib/types";
-import { useAction } from "@/lib/use-action";
+import {
+  isEmptyValue,
+  TITLE_MAX_LENGTH,
+  type ActionResult,
+  type PropertyValue,
+  type Task,
+  type TaskInput,
+  type TaskProperty,
+} from "@/lib/types";
 import { useSetTaskDone } from "@/lib/use-set-task-done";
 import { PropertyChip } from "./property-chip";
 
@@ -33,66 +40,78 @@ type Props = {
   trigger?: ReactNode;
 };
 
+/** What was sent when a save failed, to put back in the form with its errors. */
+type Draft = { taskId?: string; input: TaskInput; result: ActionResult };
+
 /**
  * The bottom sheet for adding a task, or editing one when `task` is given:
  * a title and a chip per property. The form starts fresh each time it opens.
+ *
+ * Saving closes the sheet straight away and saves in the background, with a
+ * snackbar once it's done. If it fails, the sheet opens again with what was
+ * entered and the errors.
  */
 export function TaskSheet({ open, onOpenChange, properties, task, trigger }: Props) {
+  const snackbar = useSnackbar();
   // Remounts the form on every open, so it starts from `task` (or empty) and
   // without old errors. Kept until the next open, so it doesn't change while
   // the sheet animates closed.
   const [session, setSession] = useState(0);
+  const [draft, setDraft] = useState<Draft | null>(null);
   // Counted when `open` turns true, however it was opened (trigger or parent state).
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) setSession((n) => n + 1);
+    // A draft is only for the open right after its save failed.
+    else setDraft(null);
   }
 
-  return (
-    <BottomSheet open={open} onOpenChange={onOpenChange}>
-      {trigger}
-      {/* No visible title, so the sheet is named for screen readers here. */}
-      <BottomSheetPopup aria-label={task ? "Edit task" : "New task"}>
-        <TaskForm
-          key={`${task?.id ?? "new"}:${session}`}
-          properties={properties}
-          task={task ?? undefined}
-          onDone={() => onOpenChange(false)}
-        />
-      </BottomSheetPopup>
-    </BottomSheet>
-  );
-}
+  // Where the sheet is when a background save finishes.
+  const latest = useRef({ open, taskId: task?.id });
+  useEffect(() => {
+    latest.current = { open, taskId: task?.id };
+  }, [open, task?.id]);
 
-function TaskForm({
-  properties,
-  task,
-  onDone,
-}: {
-  properties: TaskProperty[];
-  task?: Task;
-  onDone: () => void;
-}) {
-  const snackbar = useSnackbar();
-  const [title, setTitle] = useState(task?.title ?? "");
-  const [values, setValues] = useState<Record<string, PropertyValue | null>>(task?.values ?? {});
+  const save = async (input: TaskInput) => {
+    const taskId = task?.id;
+    onOpenChange(false);
+    let result: ActionResult;
+    try {
+      result = await (taskId ? updateTask(taskId, input) : createTask(input));
+    } catch {
+      result = { ok: false, message: "Couldn't reach the server. Check your connection and try again." };
+    }
+    if (result.ok) {
+      snackbar.show({ message: taskId ? "Task saved" : "Task added" });
+      return;
+    }
+    // Reopen with the draft, unless the sheet is in use for something else by now.
+    if (!latest.current.open && latest.current.taskId === taskId) {
+      setDraft({ taskId, input, result });
+      onOpenChange(true);
+    } else {
+      snackbar.show({
+        message: result.message ?? (taskId ? "Couldn't save the task." : "Couldn't add the task."),
+      });
+    }
+  };
 
-  // Completing from the sheet saves straight away, like the checkbox in the list.
-  const setTaskDone = useSetTaskDone();
-  const [done, setDone] = useState(task?.done ?? false);
-  const checkbox = useRef<HTMLElement>(null);
-  const [deleting, setDeleting] = useState(false);
+  // Like saving: closes straight away, then deletes in the background.
   const remove = async () => {
     if (!task) return;
-    setDeleting(true);
-    const result = await deleteTask(task.id);
-    setDeleting(false);
+    const { id } = task;
+    onOpenChange(false);
+    let result: ActionResult;
+    try {
+      result = await deleteTask(id);
+    } catch {
+      result = { ok: false, message: "Couldn't reach the server. Check your connection and try again." };
+    }
     if (!result.ok) {
       snackbar.show({ message: result.message ?? "Couldn't delete the task." });
       return;
     }
-    const { id } = task;
     // anvilui's action button doesn't close its snackbar (despite its docs), so Undo does.
     const snackbarId = snackbar.show({
       message: "Task deleted",
@@ -107,8 +126,52 @@ function TaskForm({
         },
       },
     });
-    onDone();
   };
+
+  return (
+    <BottomSheet open={open} onOpenChange={onOpenChange}>
+      {trigger}
+      {/* No visible title, so the sheet is named for screen readers here. */}
+      <BottomSheetPopup aria-label={task ? "Edit task" : "New task"}>
+        <TaskForm
+          key={`${task?.id ?? "new"}:${session}`}
+          properties={properties}
+          task={task ?? undefined}
+          draft={draft?.taskId === task?.id ? draft : null}
+          onSave={save}
+          onDelete={remove}
+          onDone={() => onOpenChange(false)}
+        />
+      </BottomSheetPopup>
+    </BottomSheet>
+  );
+}
+
+function TaskForm({
+  properties,
+  task,
+  draft,
+  onSave,
+  onDelete,
+  onDone,
+}: {
+  properties: TaskProperty[];
+  task?: Task;
+  /** A failed save's input and errors, to start from instead of `task`. */
+  draft: Draft | null;
+  onSave: (input: TaskInput) => void;
+  onDelete: () => void;
+  onDone: () => void;
+}) {
+  const [title, setTitle] = useState(draft?.input.title ?? task?.title ?? "");
+  const [values, setValues] = useState<Record<string, PropertyValue | null>>(
+    draft?.input.values ?? task?.values ?? {},
+  );
+
+  // Completing from the sheet saves straight away, like the checkbox in the list.
+  const setTaskDone = useSetTaskDone();
+  const [done, setDone] = useState(task?.done ?? false);
+  const checkbox = useRef<HTMLElement>(null);
 
   const toggleDone = async (next: boolean) => {
     if (!task) return;
@@ -116,13 +179,18 @@ function TaskForm({
     if (!(await setTaskDone(task.id, next, checkbox.current))) setDone(!next);
   };
 
-  const { run, pending, message, error, invalid, clear } = useAction(
-    (input: unknown) => (task ? updateTask(task.id, input) : createTask(input)),
-    () => {
-      snackbar.show({ message: task ? "Task saved" : "Task added" });
-      onDone();
-    },
-  );
+  // Errors from the client-side check below, or from a failed save (the draft).
+  const [result, setResult] = useState<ActionResult | null>(draft?.result ?? null);
+  const errors = result && !result.ok ? (result.errors ?? {}) : {};
+  const message = result && !result.ok ? result.message : undefined;
+  const error = (name: string) => errors[name];
+  const invalid = (name: string) => (errors[name] ? true : undefined);
+  /** Clears one field's error (and the form message) after an edit. */
+  const clear = (name: string) => {
+    if (result && !result.ok && (result.errors?.[name] || result.message)) {
+      setResult({ ...result, message: undefined, errors: { ...result.errors, [name]: undefined } });
+    }
+  };
 
   const setValue = (id: string, value: PropertyValue | null) => {
     setValues((current) => ({ ...current, [id]: value }));
@@ -132,14 +200,21 @@ function TaskForm({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    // Only values for current properties, and none that are empty.
+    // Only values for current properties, and none that are empty. Missing
+    // required ones are caught here, without a round trip; the server checks again.
     const sent: Record<string, PropertyValue> = {};
+    const errors: Record<string, string> = {};
+    if (!title.trim()) errors.title = "Enter a title.";
     for (const property of properties) {
       const value = values[property.id];
-      if (isEmpty(value)) continue;
+      if (isEmptyValue(value)) {
+        if (property.required) errors[`prop:${property.id}`] = `${property.name} is required.`;
+        continue;
+      }
       sent[property.id] = value!;
     }
-    run({ title, values: sent });
+    if (Object.keys(errors).length) return setResult({ ok: false, errors });
+    onSave({ title, values: sent });
   };
 
   // Properties not shown in the list wait behind a "more" chip, unless they have
@@ -147,7 +222,7 @@ function TaskForm({
   // a chip stays, so clearing its value doesn't make it vanish.
   const [showAll, setShowAll] = useState(false);
   const [revealed] = useState(
-    () => new Set(properties.filter((p) => !isEmpty(task?.values[p.id])).map((p) => p.id)),
+    () => new Set(properties.filter((p) => !isEmptyValue(values[p.id])).map((p) => p.id)),
   );
   const shownProperties = properties.filter(
     (p) => showAll || p.showInList || revealed.has(p.id) || Boolean(invalid(`prop:${p.id}`)),
@@ -239,28 +314,17 @@ function TaskForm({
               color="error"
               startIcon="delete"
               className="push-start"
-              loading={deleting}
-              disabled={pending}
-              onClick={remove}
+              onClick={onDelete}
             >
               Delete
             </Button>
           )}
           <BottomSheetClose render={<Button fillType="text" />}>Cancel</BottomSheetClose>
-          <Button type="submit" startIcon={task ? "check" : "add"} loading={pending}>
+          <Button type="submit" startIcon={task ? "check" : "add"}>
             {task ? "Save" : "Add task"}
           </Button>
         </div>
       </form>
     </>
-  );
-}
-
-function isEmpty(value: PropertyValue | null | undefined) {
-  return (
-    value === null ||
-    value === undefined ||
-    (typeof value === "string" && !value.trim()) ||
-    (Array.isArray(value) && value.length === 0)
   );
 }

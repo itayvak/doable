@@ -3,13 +3,18 @@ import type { MaterialSymbol } from "anvilui";
 import { query } from "./db";
 import { MATERIAL_SYMBOLS } from "./material-symbols";
 import {
+  CHECKLIST_ITEM_MAX_LENGTH,
   isSelectType,
+  MAX_CHECKLIST_ITEMS,
   LONG_TEXT_VALUE_MAX_LENGTH,
   MAX_OPTIONS,
+  defaultPrefix,
   NAME_MAX_LENGTH,
   OPTION_COLORS,
+  PREFIX_MAX_LENGTH,
   PROPERTY_TYPES,
   TEXT_VALUE_MAX_LENGTH,
+  type ChecklistItem,
   type OptionColor,
   type PropertyInput,
   type PropertyType,
@@ -24,6 +29,7 @@ const ICONS = new Set<string>(MATERIAL_SYMBOLS);
 export async function listProperties(userId: string): Promise<TaskProperty[]> {
   const { rows } = await query<TaskProperty>(
     `SELECT p.id, p.name, p.type, p.icon, p.required, p.show_in_list AS "showInList",
+            p.min_value AS min, p.max_value AS max, p.prefix,
             COALESCE(
               (SELECT json_agg(json_build_object('id', o.id, 'label', o.label, 'color', o.color)
                                ORDER BY o.position)
@@ -84,10 +90,30 @@ export function validatePropertyInput(
     });
   }
 
+  let min: number | null = null;
+  let max: number | null = null;
+  if (type === "number") {
+    min = value.min ?? null;
+    max = value.max ?? null;
+    if (min !== null && !(typeof min === "number" && Number.isFinite(min))) errors.min = "Enter a number.";
+    if (max !== null && !(typeof max === "number" && Number.isFinite(max))) errors.max = "Enter a number.";
+    if (!errors.min && !errors.max && min !== null && max !== null && min > max) {
+      errors.max = "Use a maximum no lower than the minimum.";
+    }
+  }
+
+  // Kept as typed: spaces are part of it. Matching the default is stored as
+  // the default, so it follows renames.
+  let prefix = typeof value.prefix === "string" ? value.prefix : null;
+  if (prefix !== null && prefix.length > PREFIX_MAX_LENGTH) {
+    errors.prefix = `Use at most ${PREFIX_MAX_LENGTH} characters.`;
+  }
+  if (prefix === defaultPrefix(name)) prefix = null;
+
   if (Object.keys(errors).length) return { ok: false, errors };
   const required = value.required === true;
   const showInList = value.showInList !== false;
-  return { ok: true, input: { id, name, type, icon, required, showInList, options } };
+  return { ok: true, input: { id, name, type, icon, required, showInList, options, min, max, prefix } };
 }
 
 /**
@@ -120,8 +146,15 @@ export function validateValue(
     }
     case "number": {
       const number = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : NaN;
-      return Number.isFinite(number) ? { value: number } : { error: "Enter a number." };
+      if (!Number.isFinite(number)) return { error: "Enter a number." };
+      const { min, max } = property;
+      if ((min !== null && number < min) || (max !== null && number > max)) {
+        return { error: rangeError(min, max) };
+      }
+      return { value: number };
     }
+    case "boolean":
+      return typeof raw === "boolean" ? { value: raw } : { error: "Choose yes or no." };
     case "date":
       return typeof raw === "string" && isValidDate(raw) ? { value: raw } : { error: "Enter a date." };
     case "datetime": {
@@ -145,7 +178,34 @@ export function validateValue(
       }
       return { value: ids.length ? (ids as string[]) : null };
     }
+    case "checklist": {
+      if (!Array.isArray(raw)) return { error: "Add items to the list." };
+      const items: ChecklistItem[] = [];
+      for (const item of raw as Partial<ChecklistItem>[]) {
+        if (typeof item?.text !== "string" || typeof item.done !== "boolean") {
+          return { error: "Add items to the list." };
+        }
+        const text = item.text.trim();
+        // Blank items are ones the user added but didn't fill in.
+        if (!text) continue;
+        if (text.length > CHECKLIST_ITEM_MAX_LENGTH) {
+          return { error: `Use at most ${CHECKLIST_ITEM_MAX_LENGTH} characters per item.` };
+        }
+        // The id is the database's to give.
+        items.push({ id: "", text, done: item.done });
+      }
+      if (items.length > MAX_CHECKLIST_ITEMS) {
+        return { error: `A list can have at most ${MAX_CHECKLIST_ITEMS} items.` };
+      }
+      return { value: items.length ? items : null };
+    }
   }
+}
+
+/** Says which numbers a property with this range takes. */
+function rangeError(min: number | null, max: number | null) {
+  if (min !== null && max !== null) return `Enter a number from ${min} to ${max}.`;
+  return min !== null ? `Enter a number of at least ${min}.` : `Enter a number of at most ${max}.`;
 }
 
 /** A real calendar date in "YYYY-MM-DD" form. */
