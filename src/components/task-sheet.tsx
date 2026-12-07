@@ -14,6 +14,10 @@ import {
   Field,
   FieldError,
   Input,
+  Menu,
+  MenuItem,
+  MenuPopup,
+  MenuTrigger,
   Typography,
   useSnackbar,
 } from "anvilui";
@@ -219,17 +223,25 @@ function TaskForm({
     onSave({ title, values: sent });
   };
 
-  // Properties not shown in the list wait behind a "more" chip, unless they have
-  // a value or an error, so nothing set or missing is out of sight. Once shown,
-  // a chip stays, so clearing its value doesn't make it vanish.
-  const [showAll, setShowAll] = useState(false);
+  // Properties not shown in the list wait in a "more" menu, unless they have a
+  // value or an error, so nothing set or missing is out of sight. Picking one
+  // from the menu adds its chip, already open. Once shown, a chip stays, so
+  // clearing its value doesn't make it vanish.
   const [revealed] = useState(
     () => new Set(properties.filter((p) => !isEmptyValue(values[p.id])).map((p) => p.id)),
   );
-  const shownProperties = properties.filter(
-    (p) => showAll || p.showInList || revealed.has(p.id) || Boolean(invalid(`prop:${p.id}`)),
-  );
-  const hiddenCount = properties.length - shownProperties.length;
+  const [picked, setPicked] = useState<string | null>(null);
+  // Set while the menu closes after a pick, so focus isn't pulled back to the menu's chip.
+  const picking = useRef(false);
+  const isShown = (p: TaskProperty) =>
+    p.showInList || revealed.has(p.id) || p.id === picked || Boolean(invalid(`prop:${p.id}`));
+  const shownProperties = properties.filter(isShown);
+  const hiddenProperties = properties.filter((p) => !isShown(p));
+  const reveal = (id: string) => {
+    revealed.add(id);
+    picking.current = true;
+    setPicked(id);
+  };
 
   const propertyErrors = properties.flatMap((p) => {
     const message = error(`prop:${p.id}`);
@@ -274,18 +286,43 @@ function TaskForm({
                 value={values[property.id] ?? null}
                 onChange={(value) => setValue(property.id, value)}
                 invalid={invalid(`prop:${property.id}`)}
+                defaultOpen={property.id === picked}
               />
             ))}
-            {hiddenCount > 0 && (
-              <Chip
-                type="button"
-                size="small"
-                startIcon="more_horiz"
-                className="property-chip more-chip"
-                aria-label={`Show ${hiddenCount} more ${hiddenCount === 1 ? "property" : "properties"}`}
-                title="More properties"
-                onClick={() => setShowAll(true)}
-              />
+            {hiddenProperties.length > 0 && (
+              <Menu>
+                <MenuTrigger
+                  render={
+                    <Chip
+                      type="button"
+                      size="small"
+                      startIcon="more_horiz"
+                      className="property-chip more-chip"
+                      aria-label={`${hiddenProperties.length} more ${hiddenProperties.length === 1 ? "property" : "properties"}`}
+                      title="More properties"
+                    />
+                  }
+                />
+                {/* The picked property's chip opens in its place, so focus goes there, not back here. */}
+                <MenuPopup
+                  align="start"
+                  finalFocus={() => {
+                    const returnFocus = !picking.current;
+                    picking.current = false;
+                    return returnFocus;
+                  }}
+                >
+                  {hiddenProperties.map((property) => (
+                    <MenuItem
+                      key={property.id}
+                      startIcon={property.icon}
+                      onClick={() => reveal(property.id)}
+                    >
+                      {property.required ? `${property.name} *` : property.name}
+                    </MenuItem>
+                  ))}
+                </MenuPopup>
+              </Menu>
             )}
           </div>
         ) : (

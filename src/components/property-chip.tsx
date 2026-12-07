@@ -43,6 +43,8 @@ type Props = {
   invalid?: boolean;
   /** The chip's text without a value. Defaults to the property's name. */
   placeholder?: string;
+  /** Mount with the chip's menu or popover open, e.g. when picked from the "more" menu. */
+  defaultOpen?: boolean;
 };
 
 /**
@@ -50,7 +52,14 @@ type Props = {
  * until it has a value, then the value. Clicking it opens a menu of options
  * (select types), a yes/no menu (boolean) or a popover with an editor (the rest).
  */
-export function PropertyChip({ property, value, onChange, invalid, placeholder }: Props) {
+export function PropertyChip({
+  property,
+  value,
+  onChange,
+  invalid,
+  placeholder,
+  defaultOpen,
+}: Props) {
   const chipRef = useRef<HTMLButtonElement>(null);
   const hasValue = !isEmptyValue(value);
   const text = hasValue
@@ -83,7 +92,7 @@ export function PropertyChip({ property, value, onChange, invalid, placeholder }
       onChange(next.length ? next : null);
     };
     return (
-      <Menu>
+      <Menu defaultOpen={defaultOpen}>
         <MenuTrigger render={chip}>
           <span className="chip-text">{text}</span>
         </MenuTrigger>
@@ -116,7 +125,7 @@ export function PropertyChip({ property, value, onChange, invalid, placeholder }
 
   if (property.type === "boolean") {
     return (
-      <Menu>
+      <Menu defaultOpen={defaultOpen}>
         <MenuTrigger render={chip}>
           <span className="chip-text">{text}</span>
         </MenuTrigger>
@@ -149,6 +158,7 @@ export function PropertyChip({ property, value, onChange, invalid, placeholder }
       property={property}
       value={value}
       onChange={onChange}
+      defaultOpen={defaultOpen}
       chip={chip}
       chipRef={chipRef}
       text={text}
@@ -160,6 +170,7 @@ function EditorPopover({
   property,
   value,
   onChange,
+  defaultOpen,
   chip,
   chipRef,
   text,
@@ -168,7 +179,7 @@ function EditorPopover({
   chipRef: React.RefObject<HTMLButtonElement | null>;
   text: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen ?? false);
   const close = () => setOpen(false);
   // Enter in a text box closes the popover rather than doing nothing.
   const closeOnEnter = (event: KeyboardEvent<HTMLInputElement>) => {
