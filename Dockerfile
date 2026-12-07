@@ -22,4 +22,11 @@ COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 USER node
 EXPOSE 3000
+
+LABEL org.opencontainers.image.title="doable" \
+      org.opencontainers.image.description="A simple and pretty todo list app." \
+      org.opencontainers.image.vendor="itayvak" \
+      org.opencontainers.image.source="https://github.com/itayvak/doable"
+
+
 CMD ["node", "server.js"]
