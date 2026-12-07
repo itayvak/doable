@@ -46,6 +46,7 @@ import {
   type TaskView,
 } from "@/lib/types";
 import { formatValue } from "@/lib/format-value";
+import { useDragScroll } from "@/lib/use-drag-scroll";
 import { useSaveViewSettings } from "@/lib/use-save-view-settings";
 import { useSetTaskDone } from "@/lib/use-set-task-done";
 import { FilterDialog } from "./filter-dialog";
@@ -295,6 +296,8 @@ function Tasks({
 }) {
   const snackbar = useSnackbar();
   const setDone = useSetTaskDone();
+  // On a board, dragging its empty space with the mouse scrolls the columns.
+  const dragScroll = useDragScroll<HTMLDivElement>();
   // Each task's checkbox, so the confetti bursts from the one that was ticked.
   const checkboxes = useRef(new Map<string, HTMLElement>());
   const [optimisticDone, setOptimisticDone] = useOptimistic(
@@ -450,7 +453,9 @@ function Tasks({
           onDragOver={dragOver}
           onDragEnd={dragEnd}
         >
-          <div className={board ? "task-board" : "task-groups"}>{groupCards(groupBy, groups)}</div>
+          <div className={board ? "task-board" : "task-groups"} {...(board && dragScroll)}>
+            {groupCards(groupBy, groups)}
+          </div>
         </DragDropProvider>
       ) : (
         <List divided aria-label="Tasks" className="task-list">

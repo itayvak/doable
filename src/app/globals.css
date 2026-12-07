@@ -768,22 +768,51 @@ body {
 
 .task-board {
   display: flex;
-  align-items: stretch;
+  align-items: flex-start;
   gap: var(--avl-spacing-x4);
   overflow-x: auto;
   padding-bottom: var(--avl-spacing-x2);
 }
 
+/* A board's page fits the screen rather than scrolling: the board takes the
+   space below the header, down to the bottom of the screen (the + button
+   floats over it), and each column scrolls its own tasks under its heading */
+.shell-main:has(.task-board) {
+  display: flex;
+  flex-direction: column;
+}
+
+.page:has(> .task-board) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  /* No room kept for the + button: nothing scrolls under it here */
+  padding-bottom: 0;
+}
+
+/* Fills the rest of the page, so all the space under short columns is the
+   board's: dragging it scrolls sideways (see useDragScroll) */
+.task-board {
+  flex: 1;
+  min-height: 0;
+}
+
 /* At least 300px, sharing any spare width evenly so a few columns fill the
-   page; more than fit stay at 300px and scroll. As tall as the tallest, so a
-   whole column takes drops */
+   page; more than fit stay at 300px and scroll. Each is as tall as its tasks,
+   up to the board's height (and never too short to drop a task in) */
 .task-board .task-group.avl-card {
   flex: 1 0 300px;
+  /* So the height limit counts the card's top padding, and a full column fits */
+  box-sizing: border-box;
   min-height: 160px;
+  max-height: 100%;
 }
 
 .task-board .task-list.avl-list {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   gap: var(--avl-spacing-x2);
   padding: var(--avl-spacing-x2);
 }
