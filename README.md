@@ -26,6 +26,8 @@ docker run -d -p 3000:3000 \
 
 The image needs only `DATABASE_URL`, pointing at a PostgreSQL 13 or newer database.
 
+Each push to `main` builds the image in Woodpecker CI (`.woodpecker.yml`) and pushes it to `registry.itayvak.com/doable`, tagged `latest` and with the 8-character commit SHA.
+
 - Behind an HTTPS reverse proxy, pass `X-Forwarded-Proto` and `X-Forwarded-Host`. The session cookie is marked `Secure` only over HTTPS, so plain HTTP on a LAN still works.
 - Failed logins are limited per username or email in memory, so the limit resets on restart and isn't shared between instances.
 
