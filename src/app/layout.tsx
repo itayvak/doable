@@ -10,10 +10,14 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Doable", statusBarStyle: "default" },
 };
 
-// Tints the browser and installed app's title bar to match the background.
-// This follows the OS; ThemeColor switches it to the mode picked in the app.
+// Tints the browser and installed app's title bar to match what's under it:
+// the app bar (the theme's container color) on narrow screens, the page's
+// background on wide ones. This follows the OS; ThemeColor switches it to the
+// mode picked in the app.
 export const viewport: Viewport = {
   themeColor: [
+    { media: "(prefers-color-scheme: light) and (width < 840px)", color: "#F4EDEB" },
+    { media: "(prefers-color-scheme: dark) and (width < 840px)", color: "#2E2A28" },
     { media: "(prefers-color-scheme: light)", color: "#FCF9F8" },
     { media: "(prefers-color-scheme: dark)", color: "#161312" },
   ],
