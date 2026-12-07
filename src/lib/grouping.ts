@@ -1,8 +1,9 @@
 // Client-side grouping of the task list by one property's value.
 
-import { applyFilters } from "./filters";
+import { activeFilters, applyFilters, matches, valueForRule, type Filter } from "./filters";
 import { formatValue } from "./format-value";
 import {
+  DEFAULT_TIME,
   isEmptyValue,
   optionIds,
   type PropertyOption,
@@ -208,9 +209,6 @@ export function viewTaskCount(tasks: Task[], properties: TaskProperty[], view: V
 export const canDropInto = (property: TaskProperty, group: TaskGroup) =>
   group.value !== null || !property.required;
 
-/** The time a date & time keeps when a task without one is moved to a day. */
-const DEFAULT_TIME = "09:00";
-
 /**
  * A task's new value for the grouped property once it's moved from one group
  * to another, or null for none. A multi-select task swaps the option it was
@@ -223,22 +221,70 @@ export function movedValue(
   from: TaskGroup,
   to: TaskGroup,
 ): PropertyValue | null {
-  if (to.value === null) return null;
+  if (property.type === "multi_select" && Array.isArray(current) && typeof from.value === "string") {
+    current = (current as string[]).filter((id) => id !== from.value);
+  }
+  return valueInGroup(property, current ?? null, to);
+}
+
+/**
+ * A value changed so it's in a group, or null for Unset: a multi-select adds
+ * the group's option to its others, and a date & time keeps its time of day
+ * (or gets the default time).
+ */
+function valueInGroup(property: TaskProperty, current: PropertyValue | null, group: TaskGroup): PropertyValue | null {
+  if (group.value === null) return null;
   switch (property.type) {
     case "multi_select": {
-      const ids = new Set(optionIds(current ?? null));
-      if (typeof from.value === "string") ids.delete(from.value);
-      ids.add(to.value as string);
+      const ids = new Set([...optionIds(current), group.value as string]);
       // In the property's order, like the task sheet keeps them.
       return property.options.filter((o) => ids.has(o.id)).map((o) => o.id);
     }
     case "datetime": {
       const time = typeof current === "string" && current.length > 10 ? current.slice(11, 16) : DEFAULT_TIME;
-      return `${to.value}T${time}`;
+      return `${group.value}T${time}`;
     }
     default:
-      return to.value;
+      return group.value;
   }
+}
+
+/**
+ * The values a task added to a board's column starts with, so it shows
+ * there: the column's value, and the values the filters' rules settle on
+ * (see valueForRule), from the first filter the column's value doesn't rule
+ * out. Rules that don't settle on a value, like Before or Greater than, are
+ * left to be filled in. Null clears a property's default.
+ */
+export function newTaskValues(
+  properties: TaskProperty[],
+  filters: Filter[],
+  property: TaskProperty,
+  group: TaskGroup,
+): Record<string, PropertyValue | null> {
+  const candidates = activeFilters(properties, filters).map((rules) => {
+    const values: Record<string, PropertyValue | null> = {};
+    for (const { rule, property: p } of rules) {
+      const value = valueForRule(rule, p);
+      if (value === undefined) continue;
+      // Several option rules in one filter: the task gets all of their options.
+      const current = values[p.id];
+      values[p.id] =
+        p.type === "multi_select" && Array.isArray(current) && Array.isArray(value)
+          ? [...new Set([...(current as string[]), ...(value as string[])])]
+          : value;
+    }
+    values[property.id] = valueInGroup(property, values[property.id] ?? null, group);
+    const fits = rules.every(
+      ({ rule, property: p }) => p !== property || matches(rule, p, values[p.id] ?? undefined),
+    );
+    return { values, fits };
+  });
+  return (
+    candidates.find((c) => c.fits)?.values ?? {
+      [property.id]: valueInGroup(property, null, group),
+    }
+  );
 }
 
 /**

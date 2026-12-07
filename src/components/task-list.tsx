@@ -34,6 +34,7 @@ import {
   defaultBoardGroup,
   groupTasks,
   movedValue,
+  newTaskValues,
   type TaskGroup,
 } from "@/lib/grouping";
 import { activeSortCount, sortTasks, type SortRule } from "@/lib/sorting";
@@ -158,6 +159,7 @@ export function TaskList({
       <Tasks
         tasks={sortTasks(filtered, properties, sorts)}
         properties={properties}
+        filters={filters}
         hiddenChips={hiddenChips(properties, filters)}
         groupBy={groupProperty}
         unsetGroup={unsetGroup}
@@ -278,6 +280,7 @@ const ROW_SENSOR = PointerSensor.configure({
 function Tasks({
   tasks,
   properties,
+  filters,
   hiddenChips,
   groupBy,
   unsetGroup,
@@ -287,6 +290,8 @@ function Tasks({
 }: {
   tasks: Task[];
   properties: TaskProperty[];
+  /** The list's filters, which tasks added to a board's column are given values to match. */
+  filters: Filter[];
   /** Chips that aren't shown, as the filters make them the same on every task (see `hiddenChips`). */
   hiddenChips: Set<string>;
   groupBy?: TaskProperty;
@@ -321,6 +326,13 @@ function Tasks({
   const edit = (task: Task) => {
     setEditing(task);
     setEditOpen(true);
+  };
+  // A board column's "Add task": a new task with the values that put it in that column.
+  const [newValues, setNewValues] = useState<Record<string, PropertyValue | null>>({});
+  const [addOpen, setAddOpen] = useState(false);
+  const add = (property: TaskProperty, group: TaskGroup) => {
+    setNewValues(newTaskValues(properties, filters, property, group));
+    setAddOpen(true);
   };
 
   const toggle = (task: Task, done: boolean) => {
@@ -439,6 +451,7 @@ function Tasks({
         group={group}
         board={board}
         highlighted={!!preview && preview.to !== preview.from && preview.to === group.key}
+        onAdd={board ? () => add(property, group) : undefined}
       >
         {group.tasks.map((task, index) => {
           const id = rowId(group, task);
@@ -475,6 +488,9 @@ function Tasks({
         properties={properties}
         task={editing}
       />
+      {board && (
+        <TaskSheet open={addOpen} onOpenChange={setAddOpen} properties={properties} values={newValues} />
+      )}
     </>
   );
 }
@@ -521,6 +537,7 @@ function GroupCard({
   group,
   board,
   highlighted,
+  onAdd,
   children,
 }: {
   property: TaskProperty;
@@ -529,6 +546,8 @@ function GroupCard({
   board: boolean;
   /** A task is being dragged into it. */
   highlighted: boolean;
+  /** A board's column: adds a task to it, from a button below the card. Not for an Unset group a required property can't have. */
+  onAdd?: () => void;
   children: ReactNode;
 }) {
   // Rows are drop targets too; this catches the heading and an empty group.
@@ -539,7 +558,7 @@ function GroupCard({
     data: { groupKey: group.key } satisfies DropData,
     disabled: !canDropInto(property, group),
   });
-  return (
+  const card = (
     <Card ref={ref} className={highlighted ? "task-group task-group-target" : "task-group"}>
       <CardTitle as="h2" type="body" className="task-group-heading">
         {group.option ? <OptionDot color={group.option.color} /> : <Icon name={property.icon} />}
@@ -553,6 +572,25 @@ function GroupCard({
         {children}
       </List>
     </Card>
+  );
+  if (!board) return card;
+  // A board's column: the card, with "Add task" below it.
+  return (
+    <div className="task-column">
+      {card}
+      {onAdd && canDropInto(property, group) && (
+        <Button
+          fillType="text"
+          startIcon="add"
+          color="container"
+          onClick={onAdd}
+          className="task-group-add"
+          aria-label={`Add task to ${group.label}`}
+        >
+          Add task
+        </Button>
+      )}
+    </div>
   );
 }
 

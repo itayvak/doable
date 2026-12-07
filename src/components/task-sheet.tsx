@@ -41,6 +41,8 @@ type Props = {
   properties: TaskProperty[];
   /** The task to edit. Leave out to add a new one. */
   task?: Task | null;
+  /** A new task's values to start with, over the properties' defaults. Null clears one. */
+  values?: Record<string, PropertyValue | null>;
   /** Rendered inside the sheet's root, e.g. a BottomSheetTrigger. */
   trigger?: ReactNode;
 };
@@ -56,7 +58,7 @@ type Draft = { taskId?: string; input: TaskInput; result: ActionResult };
  * snackbar once it's done. If it fails, the sheet opens again with what was
  * entered and the errors.
  */
-export function TaskSheet({ open, onOpenChange, properties, task, trigger }: Props) {
+export function TaskSheet({ open, onOpenChange, properties, task, values, trigger }: Props) {
   const snackbar = useSnackbar();
   // Remounts the form on every open, so it starts from `task` (or empty) and
   // without old errors. Kept until the next open, so it doesn't change while
@@ -142,6 +144,7 @@ export function TaskSheet({ open, onOpenChange, properties, task, trigger }: Pro
           key={`${task?.id ?? "new"}:${session}`}
           properties={properties}
           task={task ?? undefined}
+          values={values}
           draft={draft?.taskId === task?.id ? draft : null}
           onSave={save}
           onDelete={remove}
@@ -155,6 +158,7 @@ export function TaskSheet({ open, onOpenChange, properties, task, trigger }: Pro
 function TaskForm({
   properties,
   task,
+  values: startValues,
   draft,
   onSave,
   onDelete,
@@ -162,6 +166,7 @@ function TaskForm({
 }: {
   properties: TaskProperty[];
   task?: Task;
+  values?: Record<string, PropertyValue | null>;
   /** A failed save's input and errors, to start from instead of `task`. */
   draft: Draft | null;
   onSave: (input: TaskInput) => void;
@@ -169,9 +174,9 @@ function TaskForm({
   onDone: () => void;
 }) {
   const [title, setTitle] = useState(draft?.input.title ?? task?.title ?? "");
-  // A new task starts with each property's default.
+  // A new task starts with each property's default, unless it's given values.
   const [values, setValues] = useState<Record<string, PropertyValue | null>>(
-    () => draft?.input.values ?? task?.values ?? defaultValues(properties),
+    () => draft?.input.values ?? task?.values ?? { ...defaultValues(properties), ...startValues },
   );
 
   // Completing from the sheet saves straight away, like the checkbox in the list.

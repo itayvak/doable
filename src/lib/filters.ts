@@ -1,6 +1,7 @@
 // Client-side filtering of the task list by property values.
 
 import {
+  DEFAULT_TIME,
   isEmptyValue,
   optionIds,
   type ChecklistItem,
@@ -178,10 +179,7 @@ export function isActive(rule: FilterRule, property: TaskProperty | undefined): 
  * Rules that don't filter anything are left out, and so are groups with none that do.
  */
 export function applyFilters(tasks: Task[], properties: TaskProperty[], filters: Filter[]): Task[] {
-  const active = filters.flatMap((filter) => {
-    const rules = activeRules(filter.kind === "rule" ? [filter] : filter.rules, properties);
-    return rules.length ? [rules] : [];
-  });
+  const active = activeFilters(properties, filters);
   if (!active.length) return tasks;
   return tasks.filter((task) =>
     active.some((rules) =>
@@ -205,10 +203,7 @@ export function activeCount(properties: TaskProperty[], filters: Filter[]) {
  * of" and only that option; the task's other options still show.
  */
 export function hiddenChips(properties: TaskProperty[], filters: Filter[]): Set<string> {
-  const active = filters.flatMap((filter) => {
-    const rules = activeRules(filter.kind === "rule" ? [filter] : filter.rules, properties);
-    return rules.length ? [rules] : [];
-  });
+  const active = activeFilters(properties, filters);
   const hidden = new Set<string>();
   if (!active.length) return hidden;
   for (const property of properties) {
@@ -264,6 +259,46 @@ function existingOptions(rule: FilterRule, property: TaskProperty) {
   return rule.options.filter((id) => property.options.some((o) => o.id === id));
 }
 
+/** Each filter's active rules, with their properties, leaving out filters without any. */
+export function activeFilters(properties: TaskProperty[], filters: Filter[]) {
+  return filters.flatMap((filter) => {
+    const rules = activeRules(filter.kind === "rule" ? [filter] : filter.rules, properties);
+    return rules.length ? [rules] : [];
+  });
+}
+
+/**
+ * The value an active rule gives a new task so it matches: null for none, or
+ * undefined when the rule doesn't settle on one (set, before, greater than...).
+ * "Is any of" gives the first option; a date & time matched by its day gets
+ * the default time.
+ */
+export function valueForRule(rule: FilterRule, property: TaskProperty): PropertyValue | null | undefined {
+  switch (rule.op) {
+    case "text_is":
+      return rule.text.trim();
+    case "number_is":
+      return Number(rule.number);
+    case "checked":
+      return true;
+    case "unchecked":
+      return false;
+    case "unset":
+      return null;
+    case "is":
+      return existingOptions(rule, property)[0];
+    case "any_of":
+      return [existingOptions(rule, property)[0]];
+    case "date_is": {
+      const day = rule.days !== null ? dayFromToday(rule.days) : rule.date!;
+      if (property.type === "date") return day;
+      return `${day}T${rule.days === null && rule.time !== null ? rule.time : DEFAULT_TIME}`;
+    }
+    default:
+      return undefined;
+  }
+}
+
 function activeRules(rules: FilterRule[], properties: TaskProperty[]) {
   return rules.flatMap((rule) => {
     const property = properties.find((p) => p.id === rule.propertyId);
@@ -276,7 +311,7 @@ function activeRules(rules: FilterRule[], properties: TaskProperty[]) {
  * text, number and date comparisons, checked / not checked and option rules
  * never match no value. Text matches ignore case and surrounding spaces.
  */
-function matches(rule: FilterRule, property: TaskProperty, value: PropertyValue | undefined): boolean {
+export function matches(rule: FilterRule, property: TaskProperty, value: PropertyValue | undefined): boolean {
   const empty = isEmptyValue(value);
   const n = Number(rule.number);
   switch (rule.op) {
