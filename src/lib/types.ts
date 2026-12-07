@@ -214,6 +214,11 @@ export type ViewSettings = {
   unsetGroup: boolean;
   /** When grouped by a select or checkbox: every option's group shows, even with no tasks. */
   showEmptyGroups: boolean;
+  /**
+   * With `showEmptyGroups`: groups that still only show with tasks in them,
+   * by their key (see groupTasks).
+   */
+  emptyGroupExceptions: string[];
 };
 
 /** How a view shows its tasks: one list (maybe grouped), or a board with a column per group. */

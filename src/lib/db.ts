@@ -194,6 +194,8 @@ ALTER TABLE task_views ADD COLUMN IF NOT EXISTS group_by uuid
 ALTER TABLE task_views ADD COLUMN IF NOT EXISTS unset_group boolean NOT NULL DEFAULT true;
 -- When grouped by a select or checkbox: every option's group shows, even with no tasks.
 ALTER TABLE task_views ADD COLUMN IF NOT EXISTS show_empty_groups boolean NOT NULL DEFAULT false;
+-- With show_empty_groups: the groups (by key, see lib/grouping.ts) that still only show with tasks.
+ALTER TABLE task_views ADD COLUMN IF NOT EXISTS empty_group_exceptions jsonb NOT NULL DEFAULT '[]';
 -- The sidebar shows how many tasks the view has.
 ALTER TABLE task_views ADD COLUMN IF NOT EXISTS show_count boolean NOT NULL DEFAULT false;
 -- 'list', or 'board': a column per group (it's always grouped).

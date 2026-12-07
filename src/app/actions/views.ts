@@ -78,7 +78,7 @@ export async function saveViewSettings(id: string, raw: unknown): Promise<Action
     `UPDATE task_views
         SET filters = $3::jsonb, sorts = $4::jsonb, show_completed = $5,
             group_by = (SELECT p.id FROM task_properties p WHERE p.id = $6 AND p.user_id = $2),
-            unset_group = $7, show_empty_groups = $8
+            unset_group = $7, show_empty_groups = $8, empty_group_exceptions = $9::jsonb
       WHERE id = $1 AND user_id = $2`,
     [
       id,
@@ -89,6 +89,7 @@ export async function saveViewSettings(id: string, raw: unknown): Promise<Action
       settings.groupBy,
       settings.unsetGroup,
       settings.showEmptyGroups,
+      JSON.stringify(settings.emptyGroupExceptions),
     ],
   );
   if (!rowCount) return NOT_FOUND;

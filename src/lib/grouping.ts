@@ -32,6 +32,29 @@ export const hasUnsetGroup = (property: TaskProperty) => !property.required;
 export const canShowEmptyGroups = (property: TaskProperty) =>
   property.type === "select" || property.type === "multi_select" || property.type === "boolean";
 
+/**
+ * The groups `allGroups` adds with no tasks, by key and label, for picking
+ * which to leave out: every option (or checked and not), and Unset when shown.
+ */
+export function emptyGroupChoices(
+  property: TaskProperty,
+  unsetGroup: boolean,
+): { key: string; label: string; option?: PropertyOption }[] {
+  const choices: { key: string; label: string; option?: PropertyOption }[] = [];
+  if (property.type === "select" || property.type === "multi_select") {
+    for (const option of property.options) {
+      choices.push({ key: optionKey(option), label: option.label, option });
+    }
+  }
+  if (property.type === "boolean") {
+    choices.push({ key: "checked", label: "Checked" }, { key: "unchecked", label: "Not checked" });
+  }
+  if (hasUnsetGroup(property) && unsetGroup) choices.push({ key: NONE, label: "Unset" });
+  return choices;
+}
+
+const optionKey = (option: PropertyOption) => `option:${option.id}`;
+
 export type TaskGroup = {
   /** Unique among the groups. */
   key: string;
@@ -61,13 +84,17 @@ const NONE = "none";
  *
  * Only groups with tasks are returned, unless `allGroups` and the property is
  * a select or checkbox: then every option, both checked and not, and Unset
- * (when shown) are too, so tasks can be dragged into them. Other values
- * can't be listed, so only those in use are.
+ * (when shown) are too, so tasks can be dragged into them, except those whose
+ * keys are in `except`. Other values can't be listed, so only those in use are.
  */
 export function groupTasks(
   tasks: Task[],
   property: TaskProperty,
-  { unsetGroup, allGroups = false }: { unsetGroup: boolean; allGroups?: boolean },
+  {
+    unsetGroup,
+    allGroups = false,
+    except = [],
+  }: { unsetGroup: boolean; allGroups?: boolean; except?: string[] },
 ): TaskGroup[] {
   const groups = new Map<string, { group: TaskGroup; order: number | string }>();
   /** Adds the task to a group, making the group first. Without a task, only makes it. */
@@ -90,22 +117,23 @@ export function groupTasks(
     if (unsetGroup || !hasUnsetGroup(property)) add(task, NONE, 0, null, () => "Unset");
   };
   const optionGroup = (task: Task | null, option: PropertyOption) =>
-    add(task, `option:${option.id}`, property.options.indexOf(option), option.id, () => option.label, option);
+    add(task, optionKey(option), property.options.indexOf(option), option.id, () => option.label, option);
   const checkedGroup = (task: Task | null, checked: boolean) =>
     checked
       ? add(task, "checked", 0, true, () => "Checked")
       : add(task, "unchecked", 1, false, () => "Not checked");
 
   if (allGroups && canShowEmptyGroups(property)) {
+    const shown = (key: string) => !except.includes(key);
     if (property.type === "select" || property.type === "multi_select") {
-      for (const option of property.options) optionGroup(null, option);
+      for (const option of property.options) if (shown(optionKey(option))) optionGroup(null, option);
     }
     if (property.type === "boolean") {
-      checkedGroup(null, true);
-      checkedGroup(null, false);
+      if (shown("checked")) checkedGroup(null, true);
+      if (shown("unchecked")) checkedGroup(null, false);
     }
     // A required property's tasks can't be moved to Unset, so it only shows with tasks in it.
-    if (hasUnsetGroup(property)) none(null);
+    if (hasUnsetGroup(property) && shown(NONE)) none(null);
   }
 
   for (const task of tasks) {

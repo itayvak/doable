@@ -87,6 +87,14 @@ export function TaskList({
   const [groupBy, setGroupBy] = useState<string | null>(view?.groupBy ?? null);
   const [unsetGroup, setUnsetGroup] = useState(view?.unsetGroup ?? true);
   const [showEmptyGroups, setShowEmptyGroups] = useState(view?.showEmptyGroups ?? false);
+  const [emptyGroupExceptions, setEmptyGroupExceptions] = useState<string[]>(
+    view?.emptyGroupExceptions ?? [],
+  );
+  // The exceptions are the old property's groups, so they go with it.
+  const changeGroupBy = (id: string | null) => {
+    setGroupBy(id);
+    setEmptyGroupExceptions([]);
+  };
   const [groupOpen, setGroupOpen] = useState(false);
   const board = view?.layout === "board";
   // None while the property is deleted or can't group anymore. A board is
@@ -100,6 +108,7 @@ export function TaskList({
     groupBy: chosenGroup ? groupBy : (groupProperty?.id ?? groupBy),
     unsetGroup,
     showEmptyGroups,
+    emptyGroupExceptions,
   });
 
   let content;
@@ -151,6 +160,7 @@ export function TaskList({
         groupBy={groupProperty}
         unsetGroup={unsetGroup}
         showEmptyGroups={showEmptyGroups}
+        emptyGroupExceptions={emptyGroupExceptions}
         board={board}
       />
     );
@@ -225,12 +235,14 @@ export function TaskList({
         onOpenChange={setGroupOpen}
         properties={properties}
         groupBy={groupProperty?.id ?? null}
-        onGroupByChange={setGroupBy}
+        onGroupByChange={changeGroupBy}
         board={board}
         unsetGroup={unsetGroup}
         onUnsetGroupChange={setUnsetGroup}
         showEmptyGroups={showEmptyGroups}
         onShowEmptyGroupsChange={setShowEmptyGroups}
+        emptyGroupExceptions={emptyGroupExceptions}
+        onEmptyGroupExceptionsChange={setEmptyGroupExceptions}
       />
     </div>
   );
@@ -267,6 +279,7 @@ function Tasks({
   groupBy,
   unsetGroup,
   showEmptyGroups,
+  emptyGroupExceptions,
   board = false,
 }: {
   tasks: Task[];
@@ -275,6 +288,8 @@ function Tasks({
   unsetGroup: boolean;
   /** Every option's group, even with no tasks (see groupTasks' `allGroups`). */
   showEmptyGroups: boolean;
+  /** Groups that still only show with tasks (see groupTasks' `except`). */
+  emptyGroupExceptions: string[];
   /** A column per group, side by side. */
   board?: boolean;
 }) {
@@ -346,7 +361,7 @@ function Tasks({
     );
   };
 
-  const grouping = { unsetGroup, allGroups: showEmptyGroups };
+  const grouping = { unsetGroup, allGroups: showEmptyGroups, except: emptyGroupExceptions };
   const baseGroups = groupBy ? groupTasks(shown, groupBy, grouping) : null;
   const groups =
     groupBy && baseGroups && preview
@@ -469,7 +484,7 @@ function previewGroups(
   groups: TaskGroup[],
   tasks: Task[],
   property: TaskProperty,
-  grouping: { unsetGroup: boolean; allGroups: boolean },
+  grouping: { unsetGroup: boolean; allGroups: boolean; except: string[] },
   preview: Preview,
 ): TaskGroup[] {
   const from = groups.find((g) => g.key === preview.from);

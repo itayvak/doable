@@ -18,11 +18,17 @@ import { isUuid } from "./users";
 
 const ICONS = new Set<string>(MATERIAL_SYMBOLS);
 
+/** A group that can show with no tasks: an option's, checked, not checked, or Unset. */
+const isGroupKey = (key: string) =>
+  ["checked", "unchecked", "none"].includes(key) ||
+  (key.startsWith("option:") && isUuid(key.slice("option:".length)));
+
 /** The user's views, in the user's order. */
 export async function listViews(userId: string): Promise<TaskView[]> {
   const { rows } = await query<TaskView>(
     `SELECT id, name, icon, layout, show_count AS "showCount", filters, sorts, show_completed AS "showCompleted", group_by AS "groupBy",
-            unset_group AS "unsetGroup", show_empty_groups AS "showEmptyGroups"
+            unset_group AS "unsetGroup", show_empty_groups AS "showEmptyGroups",
+            empty_group_exceptions AS "emptyGroupExceptions"
        FROM task_views
       WHERE user_id = $1
       ORDER BY position, created_at`,
@@ -61,6 +67,9 @@ export function validateViewSettings(raw: unknown): ViewSettings | null {
   if (groupBy !== null && !(typeof groupBy === "string" && isUuid(groupBy))) return null;
   if (typeof value.unsetGroup !== "boolean") return null;
   if (typeof value.showEmptyGroups !== "boolean") return null;
+  const exceptions = value.emptyGroupExceptions;
+  if (!Array.isArray(exceptions) || exceptions.length > MAX_OPTIONS + 3) return null;
+  if (!exceptions.every((key) => typeof key === "string" && isGroupKey(key))) return null;
 
   let nextId = 0;
   const newId = () => `saved-${nextId++}`;
@@ -105,6 +114,7 @@ export function validateViewSettings(raw: unknown): ViewSettings | null {
     groupBy,
     unsetGroup: value.unsetGroup,
     showEmptyGroups: value.showEmptyGroups,
+    emptyGroupExceptions: [...new Set(exceptions as string[])],
   };
 }
 

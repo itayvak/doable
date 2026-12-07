@@ -14,8 +14,9 @@ import {
   Switch,
   Typography,
 } from "anvilui";
-import { canGroupBy, canShowEmptyGroups, hasUnsetGroup } from "@/lib/grouping";
+import { canGroupBy, canShowEmptyGroups, emptyGroupChoices, hasUnsetGroup } from "@/lib/grouping";
 import type { TaskProperty } from "@/lib/types";
+import { OptionDot } from "./option-chip";
 
 /**
  * Picks the property whose values group the task list: one heading per value,
@@ -31,6 +32,8 @@ export function GroupDialog({
   onUnsetGroupChange,
   showEmptyGroups,
   onShowEmptyGroupsChange,
+  emptyGroupExceptions,
+  onEmptyGroupExceptionsChange,
   board = false,
 }: {
   open: boolean;
@@ -42,6 +45,9 @@ export function GroupDialog({
   onUnsetGroupChange: (show: boolean) => void;
   showEmptyGroups: boolean;
   onShowEmptyGroupsChange: (show: boolean) => void;
+  /** Group keys that only show with tasks, even with `showEmptyGroups`. */
+  emptyGroupExceptions: string[];
+  onEmptyGroupExceptionsChange: (keys: string[]) => void;
   /** A board's columns: always grouped, so there's no "Don't group". */
   board?: boolean;
 }) {
@@ -50,6 +56,9 @@ export function GroupDialog({
   // A property that was deleted, or can't group anymore, shows as none.
   const property = groupable.find((p) => p.id === groupBy);
   const value = property ? property.id : null;
+  const choices = property ? emptyGroupChoices(property, unsetGroup) : [];
+  // Only what can be picked now, e.g. not Unset while it's hidden.
+  const exceptions = emptyGroupExceptions.filter((key) => choices.some((c) => c.key === key));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -91,6 +100,25 @@ export function GroupDialog({
             </span>
             <Switch checked={showEmptyGroups} onCheckedChange={onShowEmptyGroupsChange} />
           </label>
+        )}
+        {property && canShowEmptyGroups(property) && showEmptyGroups && choices.length > 0 && (
+          <Select
+            multiple
+            label="Except"
+            placeholder="None"
+            items={choices.map(({ key, label }) => ({ value: key, label }))}
+            value={exceptions}
+            onValueChange={(keys) => onEmptyGroupExceptionsChange(keys)}
+          >
+            {choices.map(({ key, label, option }) => (
+              <SelectItem key={key} value={key}>
+                <span className="option-label">
+                  {option && <OptionDot color={option.color} />}
+                  {label}
+                </span>
+              </SelectItem>
+            ))}
+          </Select>
         )}
         <DialogActions>
           {value && !board && (
