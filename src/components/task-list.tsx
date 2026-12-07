@@ -27,7 +27,7 @@ import {
   useSnackbar,
 } from "anvilui";
 import { setTaskValue } from "@/app/actions/tasks";
-import { activeCount, applyFilters, type Filter } from "@/lib/filters";
+import { activeCount, applyFilters, hiddenChips, type Filter } from "@/lib/filters";
 import {
   canDropInto,
   canGroupBy,
@@ -158,6 +158,7 @@ export function TaskList({
       <Tasks
         tasks={sortTasks(filtered, properties, sorts)}
         properties={properties}
+        hiddenChips={hiddenChips(properties, filters)}
         groupBy={groupProperty}
         unsetGroup={unsetGroup}
         showEmptyGroups={showEmptyGroups}
@@ -277,6 +278,7 @@ const ROW_SENSOR = PointerSensor.configure({
 function Tasks({
   tasks,
   properties,
+  hiddenChips,
   groupBy,
   unsetGroup,
   showEmptyGroups,
@@ -285,6 +287,8 @@ function Tasks({
 }: {
   tasks: Task[];
   properties: TaskProperty[];
+  /** Chips that aren't shown, as the filters make them the same on every task (see `hiddenChips`). */
+  hiddenChips: Set<string>;
   groupBy?: TaskProperty;
   unsetGroup: boolean;
   /** Every option's group, even with no tasks (see groupTasks' `allGroups`). */
@@ -328,10 +332,13 @@ function Tasks({
 
   const row = (task: Task, ref?: (element: Element | null) => void, dragging = false) => {
     const done = optimisticDone.get(task.id) ?? task.done;
-    // The grouped property's value is already in the group's heading.
+    // The grouped property's value is already in the group's heading, and
+    // an exactly matched one's is the same on every task.
     const chips = properties.flatMap((property) => {
       const value = task.values[property.id];
-      return value === undefined || property === groupBy ? [] : [valueChips(property, value)];
+      return value === undefined || property === groupBy || hiddenChips.has(property.id)
+        ? []
+        : [valueChips(property, value, hiddenChips)].flat();
     });
     return (
       // Clicking anywhere on the row edits the task; the title is the
@@ -583,12 +590,12 @@ function SortableTask({
  * One property's value as chips, each led by the property's prefix: one per
  * chosen option, or one with the formatted value.
  */
-function valueChips(property: TaskProperty, value: PropertyValue) {
+function valueChips(property: TaskProperty, value: PropertyValue, hidden?: Set<string>) {
   const prefix = chipPrefix(property);
   if (property.type === "select" || property.type === "multi_select") {
     const ids = optionIds(value);
     return property.options
-      .filter((o) => ids.includes(o.id))
+      .filter((o) => ids.includes(o.id) && !hidden?.has(`${property.id}:${o.id}`))
       .map((o) => (
         <OptionChip
           key={`${property.id}:${o.id}`}

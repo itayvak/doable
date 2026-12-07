@@ -19,6 +19,7 @@ import {
   Typography,
 } from "anvilui";
 import {
+  FILTER_DAY_CHOICES,
   FILTER_OP_LABELS,
   filterOps,
   newRule,
@@ -184,8 +185,43 @@ function RuleRow({
     </SelectItem>
   ));
 
+  const dateInputs = (
+    <>
+      <DateInput
+        size="small"
+        label="Date"
+        value={rule.date}
+        onValueChange={(date) => onChange({ date })}
+        className="rule-value"
+      />
+      {property.type === "datetime" && (
+        <TimePicker
+          size="small"
+          type="input"
+          label="Time (optional)"
+          value={rule.time}
+          onValueChange={(time) => onChange({ time })}
+          className="rule-value"
+        />
+      )}
+    </>
+  );
+
   let input = null;
   switch (opInput(rule.op)) {
+    case "text":
+      input = (
+        <Input
+          size="small"
+          label="Text"
+          value={rule.text}
+          onValueChange={(text) => onChange({ text })}
+          autoComplete="off"
+          className="rule-value"
+          autoFocus
+        />
+      );
+      break;
     case "number":
       input = (
         <Input
@@ -203,25 +239,26 @@ function RuleRow({
       );
       break;
     case "date":
+      input = dateInputs;
+      break;
+    case "day":
       input = (
         <>
-          <DateInput
+          <Select
             size="small"
-            label="Date"
-            value={rule.date}
-            onValueChange={(date) => onChange({ date })}
+            label="Day"
+            items={DAY_ITEMS}
+            value={rule.days === null ? EXACT_DAY : String(rule.days)}
+            onValueChange={(value) => value && onChange({ days: value === EXACT_DAY ? null : Number(value) })}
             className="rule-value"
-          />
-          {property.type === "datetime" && (
-            <TimePicker
-              size="small"
-              type="input"
-              label="Time (optional)"
-              value={rule.time}
-              onValueChange={(time) => onChange({ time })}
-              className="rule-value"
-            />
-          )}
+          >
+            {DAY_ITEMS.map(({ value, label }) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </Select>
+          {rule.days === null && dateInputs}
         </>
       );
       break;
@@ -287,8 +324,14 @@ function RuleRow({
   );
 }
 
+const EXACT_DAY = "exact";
+const DAY_ITEMS = [
+  ...FILTER_DAY_CHOICES.map(({ days, label }) => ({ value: String(days), label })),
+  { value: EXACT_DAY, label: "Exact date" },
+];
+
 function numberLabel(op: FilterOp) {
   if (op === "longer" || op === "shorter") return "Characters";
-  if (op === "greater" || op === "less") return "Value";
+  if (op === "number_is" || op === "greater" || op === "less") return "Value";
   return "Tasks";
 }

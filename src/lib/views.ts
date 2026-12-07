@@ -5,6 +5,7 @@ import { FILTER_OP_LABELS, type Filter, type FilterOp, type FilterRule } from ".
 import { MATERIAL_SYMBOLS } from "./material-symbols";
 import { SORT_MODE_LABELS, type SortMode, type SortRule } from "./sorting";
 import {
+  LONG_TEXT_VALUE_MAX_LENGTH,
   MAX_OPTIONS,
   MAX_VIEW_RULES,
   NAME_MAX_LENGTH,
@@ -34,8 +35,16 @@ export async function listViews(userId: string): Promise<TaskView[]> {
       ORDER BY position, created_at`,
     [userId],
   );
-  return rows;
+  return rows.map((view) => ({
+    ...view,
+    filters: view.filters.map((f) =>
+      f.kind === "rule" ? withRuleDefaults(f) : { ...f, rules: f.rules.map(withRuleDefaults) },
+    ),
+  }));
 }
+
+/** Fills in fields that rules saved before they existed don't have. */
+const withRuleDefaults = (rule: FilterRule): FilterRule => ({ ...rule, text: rule.text ?? "", days: rule.days ?? null });
 
 /** Checks and tidies what the view dialog sent. Errors are keyed by field. */
 export function validateViewInput(
@@ -125,6 +134,10 @@ function validateRule(raw: unknown, id: string): FilterRule | null {
   if (typeof rule.op !== "string" || !Object.hasOwn(FILTER_OP_LABELS, rule.op)) return null;
   // Kept as typed, like the dialog does; only its length is checked.
   if (typeof rule.number !== "string" || rule.number.length > 50) return null;
+  const text = rule.text ?? "";
+  if (typeof text !== "string" || text.length > LONG_TEXT_VALUE_MAX_LENGTH) return null;
+  const days = rule.days ?? null;
+  if (days !== null && !(Number.isInteger(days) && Math.abs(days) <= 3650)) return null;
   if (rule.date !== null && !(typeof rule.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rule.date))) {
     return null;
   }
@@ -139,6 +152,8 @@ function validateRule(raw: unknown, id: string): FilterRule | null {
     propertyId: rule.propertyId,
     op: rule.op as FilterOp,
     number: rule.number,
+    text,
+    days,
     date: rule.date,
     time: rule.time,
     options: rule.options,

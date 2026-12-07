@@ -11,6 +11,9 @@ import {
 } from "./types";
 
 export type FilterOp =
+  | "text_is"
+  | "number_is"
+  | "date_is"
   | "set"
   | "unset"
   | "longer"
@@ -37,6 +40,10 @@ export type FilterRule = {
   op: FilterOp;
   /** Kept as typed, so a half-typed number isn't lost. */
   number: string;
+  /** Text "is": the text to match. */
+  text: string;
+  /** Date "is": days from today (negative for past days), or null to match `date`. */
+  days: number | null;
   /** "YYYY-MM-DD", or null for none. */
   date: string | null;
   /** Date & time properties: "HH:mm", or null to compare by day only. */
@@ -56,6 +63,9 @@ export type FilterGroup = {
 export type Filter = FilterRule | FilterGroup;
 
 export const FILTER_OP_LABELS: Record<FilterOp, string> = {
+  text_is: "Is",
+  number_is: "Is",
+  date_is: "Is",
   set: "Is set",
   unset: "Is not set",
   longer: "Longer than",
@@ -75,12 +85,12 @@ export const FILTER_OP_LABELS: Record<FilterOp, string> = {
 };
 
 const TYPE_OPS: Record<PropertyType, FilterOp[]> = {
-  text: ["longer", "shorter"],
-  long_text: ["longer", "shorter"],
-  number: ["greater", "less"],
+  text: ["text_is", "longer", "shorter"],
+  long_text: ["text_is", "longer", "shorter"],
+  number: ["number_is", "greater", "less"],
   boolean: ["checked", "unchecked"],
-  date: ["before", "after"],
-  datetime: ["before", "after"],
+  date: ["date_is", "before", "after"],
+  datetime: ["date_is", "before", "after"],
   select: ["is"],
   multi_select: ["any_of"],
   checklist: ["items_above", "items_below", "done_above", "done_below"],
@@ -91,9 +101,24 @@ export function filterOps(property: TaskProperty): FilterOp[] {
   return property.required ? TYPE_OPS[property.type] : [...TYPE_OPS[property.type], "set", "unset"];
 }
 
-/** What a rule with this op compares against. */
-export function opInput(op: FilterOp): "none" | "number" | "date" | "option" | "options" {
+/** The relative days a date "is" rule can match, besides an exact date. */
+export const FILTER_DAY_CHOICES: { days: number; label: string }[] = [
+  { days: 0, label: "Today" },
+  { days: 1, label: "Tomorrow" },
+  { days: -1, label: "Yesterday" },
+  { days: 2, label: "In 2 days" },
+  { days: 3, label: "In 3 days" },
+  { days: 7, label: "In a week" },
+  { days: -7, label: "A week ago" },
+];
+
+/** What a rule with this op compares against. "day" is a relative day or an exact date. */
+export function opInput(op: FilterOp): "none" | "text" | "number" | "date" | "day" | "option" | "options" {
   switch (op) {
+    case "text_is":
+      return "text";
+    case "date_is":
+      return "day";
     case "set":
     case "unset":
     case "checked":
@@ -113,7 +138,18 @@ export function opInput(op: FilterOp): "none" | "number" | "date" | "option" | "
 
 /** A new rule for a property, with its first op and nothing filled in. */
 export function newRule(id: string, property: TaskProperty): FilterRule {
-  return { kind: "rule", id, propertyId: property.id, op: filterOps(property)[0], number: "", date: null, time: null, options: [] };
+  return {
+    kind: "rule",
+    id,
+    propertyId: property.id,
+    op: filterOps(property)[0],
+    number: "",
+    text: "",
+    days: null,
+    date: null,
+    time: null,
+    options: [],
+  };
 }
 
 /** A rule that filters something: its property still exists, the op still applies, and it's filled in. */
@@ -122,6 +158,10 @@ export function isActive(rule: FilterRule, property: TaskProperty | undefined): 
   switch (opInput(rule.op)) {
     case "none":
       return true;
+    case "text":
+      return rule.text.trim() !== "";
+    case "day":
+      return rule.days !== null || rule.date !== null;
     case "number":
       return rule.number.trim() !== "" && Number.isFinite(Number(rule.number));
     case "date":
@@ -156,6 +196,74 @@ export function activeCount(properties: TaskProperty[], filters: Filter[]) {
   return activeRules(rules, properties).length;
 }
 
+/**
+ * The chips that would say the same on every shown task, by key: a property's
+ * id, or "propertyId:optionId" for one option of a multi-select. A property
+ * is in it when every filter matches it exactly, to the same value; a date &
+ * time matched by its day only isn't, as the times still differ. A
+ * multi-select's option is in it when every filter requires it, with "Is any
+ * of" and only that option; the task's other options still show.
+ */
+export function hiddenChips(properties: TaskProperty[], filters: Filter[]): Set<string> {
+  const active = filters.flatMap((filter) => {
+    const rules = activeRules(filter.kind === "rule" ? [filter] : filter.rules, properties);
+    return rules.length ? [rules] : [];
+  });
+  const hidden = new Set<string>();
+  if (!active.length) return hidden;
+  for (const property of properties) {
+    const keys = active.map((rules) => {
+      const exact = rules.find(({ rule, property: p }) => p === property && exactValue(rule, p) !== null);
+      return exact ? exactValue(exact.rule, property) : null;
+    });
+    if (keys[0] !== null && keys.every((key) => key === keys[0])) hidden.add(property.id);
+
+    if (property.type !== "multi_select") continue;
+    // Each filter's required options; the ones all of them require are hidden.
+    const required = active.map(
+      (rules) =>
+        new Set(
+          rules.flatMap(({ rule, property: p }) => {
+            const ids = p === property && rule.op === "any_of" ? existingOptions(rule, p) : [];
+            return ids.length === 1 ? ids : [];
+          }),
+        ),
+    );
+    for (const id of required[0]) {
+      if (required.every((ids) => ids.has(id))) hidden.add(`${property.id}:${id}`);
+    }
+  }
+  return hidden;
+}
+
+/** The one value an active rule lets its property have, as a key to compare, or null if it allows more. */
+function exactValue(rule: FilterRule, property: TaskProperty): string | null {
+  switch (rule.op) {
+    case "text_is":
+      return `text:${rule.text.trim().toLowerCase()}`;
+    case "number_is":
+      return `number:${Number(rule.number)}`;
+    case "checked":
+    case "unchecked":
+      return rule.op;
+    case "is": {
+      const [id] = existingOptions(rule, property);
+      return id ? `option:${id}` : null;
+    }
+    case "date_is":
+      if (property.type === "datetime" && (rule.days !== null || rule.time === null)) return null;
+      if (rule.days !== null) return `days:${rule.days}`;
+      return rule.time === null ? `date:${rule.date}` : `date:${rule.date}T${rule.time}`;
+    default:
+      return null;
+  }
+}
+
+/** A rule's options that its property still has. */
+function existingOptions(rule: FilterRule, property: TaskProperty) {
+  return rule.options.filter((id) => property.options.some((o) => o.id === id));
+}
+
 function activeRules(rules: FilterRule[], properties: TaskProperty[]) {
   return rules.flatMap((rule) => {
     const property = properties.find((p) => p.id === rule.propertyId);
@@ -165,13 +273,25 @@ function activeRules(rules: FilterRule[], properties: TaskProperty[]) {
 
 /**
  * Whether a value passes a rule. Lengths and counts treat no value as zero;
- * number and date comparisons, checked / not checked and option rules never
- * match no value.
+ * text, number and date comparisons, checked / not checked and option rules
+ * never match no value. Text matches ignore case and surrounding spaces.
  */
 function matches(rule: FilterRule, property: TaskProperty, value: PropertyValue | undefined): boolean {
   const empty = isEmptyValue(value);
   const n = Number(rule.number);
   switch (rule.op) {
+    case "text_is":
+      return !empty && String(value).trim().toLowerCase() === rule.text.trim().toLowerCase();
+    case "number_is":
+      return !empty && Number(value) === n;
+    case "date_is": {
+      if (empty) return false;
+      const own = String(value);
+      // A relative day, and an exact date without a time, match a date & time by its day.
+      if (rule.days !== null) return own.slice(0, 10) === dayFromToday(rule.days);
+      if (property.type === "datetime" && rule.time !== null) return own === `${rule.date}T${rule.time}`;
+      return own.slice(0, 10) === rule.date;
+    }
     case "set":
       return !empty;
     case "unset":
@@ -212,6 +332,17 @@ function matches(rule: FilterRule, property: TaskProperty, value: PropertyValue 
     case "done_below":
       return checklistItems(value).filter((item) => item.done).length < n;
   }
+}
+
+/** The day `days` from today, as "YYYY-MM-DD" in local time. */
+function dayFromToday(days: number) {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
 }
 
 function textLength(value: PropertyValue | undefined) {
