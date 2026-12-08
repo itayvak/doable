@@ -1,16 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   BottomSheet,
-  BottomSheetClose,
   BottomSheetPopup,
   Button,
   Card,
   CardContent,
   Checkbox,
   Chip,
+  Dialog,
+  DialogPopup,
   Field,
   FieldError,
   Input,
@@ -32,6 +33,7 @@ import {
   type TaskProperty,
 } from "@/lib/types";
 import { defaultValues } from "@/lib/default-values";
+import { useNarrow } from "@/lib/use-narrow";
 import { useSetTaskDone } from "@/lib/use-set-task-done";
 import { PropertyChip } from "./property-chip";
 
@@ -43,22 +45,21 @@ type Props = {
   task?: Task | null;
   /** A new task's values to start with, over the properties' defaults. Null clears one. */
   values?: Record<string, PropertyValue | null>;
-  /** Rendered inside the sheet's root, e.g. a BottomSheetTrigger. */
-  trigger?: ReactNode;
 };
 
 /** What was sent when a save failed, to put back in the form with its errors. */
 type Draft = { taskId?: string; input: TaskInput; result: ActionResult };
 
 /**
- * The bottom sheet for adding a task, or editing one when `task` is given:
- * a title and a chip per property. The form starts fresh each time it opens.
+ * The bottom sheet (a dialog on wide screens) for adding a task, or editing
+ * one when `task` is given: a title and a chip per property. The form starts
+ * fresh each time it opens.
  *
  * Saving closes the sheet straight away and saves in the background, with a
  * snackbar once it's done. If it fails, the sheet opens again with what was
  * entered and the errors.
  */
-export function TaskSheet({ open, onOpenChange, properties, task, values, trigger }: Props) {
+export function TaskSheet({ open, onOpenChange, properties, task, values }: Props) {
   const snackbar = useSnackbar();
   // Remounts the form on every open, so it starts from `task` (or empty) and
   // without old errors. Kept until the next open, so it doesn't change while
@@ -135,23 +136,32 @@ export function TaskSheet({ open, onOpenChange, properties, task, values, trigge
     });
   };
 
-  return (
+  const narrow = useNarrow();
+  const form = (
+    <TaskForm
+      key={`${task?.id ?? "new"}:${session}`}
+      properties={properties}
+      task={task ?? undefined}
+      values={values}
+      draft={draft?.taskId === task?.id ? draft : null}
+      onSave={save}
+      onDelete={remove}
+      onDone={() => onOpenChange(false)}
+    />
+  );
+  // No visible title, so the sheet or dialog is named for screen readers here.
+  const label = task ? "Edit task" : "New task";
+
+  return narrow ? (
     <BottomSheet open={open} onOpenChange={onOpenChange}>
-      {trigger}
-      {/* No visible title, so the sheet is named for screen readers here. */}
-      <BottomSheetPopup aria-label={task ? "Edit task" : "New task"}>
-        <TaskForm
-          key={`${task?.id ?? "new"}:${session}`}
-          properties={properties}
-          task={task ?? undefined}
-          values={values}
-          draft={draft?.taskId === task?.id ? draft : null}
-          onSave={save}
-          onDelete={remove}
-          onDone={() => onOpenChange(false)}
-        />
-      </BottomSheetPopup>
+      <BottomSheetPopup aria-label={label}>{form}</BottomSheetPopup>
     </BottomSheet>
+  ) : (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogPopup aria-label={label} className="task-dialog">
+        {form}
+      </DialogPopup>
+    </Dialog>
   );
 }
 
@@ -363,7 +373,9 @@ function TaskForm({
               Delete
             </Button>
           )}
-          <BottomSheetClose render={<Button fillType="text" />}>Cancel</BottomSheetClose>
+          <Button fillType="text" onClick={onDone}>
+            Cancel
+          </Button>
           <Button type="submit" startIcon={task ? "check" : "add"}>
             {task ? "Save" : "Add task"}
           </Button>

@@ -351,10 +351,29 @@ body {
   z-index: 10;
 }
 
+/* A tooltip's text with the key that does the same, side by side */
+.shortcut-tooltip.avl-tooltip {
+  display: flex;
+  align-items: center;
+  gap: var(--avl-spacing-x2);
+  max-width: none;
+  white-space: nowrap;
+}
+
 .sheet-form {
   display: grid;
   gap: var(--avl-spacing-x4);
   padding-top: var(--avl-spacing-x4);
+}
+
+/* On wide screens the form is in a dialog, whose own padding replaces the
+   room the sheet leaves under its drag handle */
+.task-dialog.avl-dialog-popup {
+  width: 560px;
+}
+
+.task-dialog .sheet-form {
+  padding-top: 0;
 }
 
 .sheet-actions {
