@@ -296,7 +296,12 @@ function TaskForm({
         </div>
 
         {properties.length > 0 ? (
-          <div className="property-chips" role="group" aria-label="Properties">
+          <div
+            className="property-chips"
+            data-rtl={rtlTasks || undefined}
+            role="group"
+            aria-label="Properties"
+          >
             {shownProperties.map((property) => (
               <PropertyChip
                 key={property.id}

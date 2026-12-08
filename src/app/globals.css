@@ -478,6 +478,11 @@ label.setting-row {
   gap: var(--avl-spacing-x2);
 }
 
+/* With RTL tasks, the chips line up at the end, under the right-to-left title */
+.property-chips[data-rtl] {
+  justify-content: flex-end;
+}
+
 .property-chip.avl-chip {
   max-width: 240px;
 }
