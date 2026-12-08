@@ -476,12 +476,12 @@ function Tasks({
           onDragOver={dragOver}
           onDragEnd={dragEnd}
         >
-          <div className={board ? "task-board" : "task-groups"} {...(board && dragScroll)}>
+          <div className={board ? "task-board" : "task-groups list-layout"} {...(board && dragScroll)}>
             {groupCards(groupBy, groups)}
           </div>
         </DragDropProvider>
       ) : (
-        <List divided aria-label="Tasks" className="task-list">
+        <List divided aria-label="Tasks" className="task-list list-layout">
           {shown.map((task) => row(task))}
         </List>
       )}

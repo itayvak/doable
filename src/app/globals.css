@@ -580,6 +580,13 @@ label.setting-row {
   white-space: nowrap;
 }
 
+/* With RTL tasks, a chip's text is still right to left, but its icon stays
+   on the left, where it is in every other chip; the narrower padding goes with it */
+.task-row[dir="rtl"] .avl-chip.avl-chip-has-icon {
+  flex-direction: row-reverse;
+  padding-inline: var(--avl-chip-padding) var(--avl-chip-icon-padding);
+}
+
 .task-done {
   color: var(--avl-color-on-background-muted);
   text-decoration: line-through;
@@ -850,6 +857,15 @@ label.setting-row {
 
 .filter-group-actions > :last-child {
   margin-inline-start: auto;
+}
+
+/* The list layout (grouped or not) is kept to a readable width, in the middle
+   of the page; a board uses the whole page */
+.list-layout:is(.task-groups, .avl-list) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 700px;
+  margin-inline: auto;
 }
 
 /* Task list grouped by a property: a heading over each group's list */
