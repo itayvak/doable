@@ -36,6 +36,7 @@ import { defaultValues } from "@/lib/default-values";
 import { useNarrow } from "@/lib/use-narrow";
 import { useSetTaskDone } from "@/lib/use-set-task-done";
 import { PropertyChip } from "./property-chip";
+import { useRtlTasks } from "./rtl-tasks";
 
 type Props = {
   open: boolean;
@@ -183,6 +184,7 @@ function TaskForm({
   onDelete: () => void;
   onDone: () => void;
 }) {
+  const { rtlTasks } = useRtlTasks();
   const [title, setTitle] = useState(draft?.input.title ?? task?.title ?? "");
   // A new task starts with each property's default, unless it's given values.
   const [values, setValues] = useState<Record<string, PropertyValue | null>>(
@@ -279,6 +281,7 @@ function TaskForm({
             <Input
               label={task ? "Edit task" : "New task"}
               value={title}
+              dir={rtlTasks ? "rtl" : undefined}
               onValueChange={(value) => {
                 setTitle(value);
                 clear("title");

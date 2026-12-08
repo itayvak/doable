@@ -26,6 +26,7 @@ import { logout } from "@/app/actions/auth";
 import type { PublicUser, TaskProperty, TaskView } from "@/lib/types";
 import { NewTaskSheet } from "./new-task-sheet";
 import { OfflineBanner } from "./offline-banner";
+import { RtlTasksProvider } from "./rtl-tasks";
 import { SettingsDialog } from "./settings-dialog";
 import { UsersDialog } from "./users-dialog";
 import { useViews, ViewMenu, ViewsProvider } from "./views";
@@ -67,6 +68,7 @@ export function AppShell({
   views,
   taskCounts,
   sidebarCollapsed,
+  rtlTasks,
   children,
 }: {
   user: PublicUser;
@@ -76,18 +78,22 @@ export function AppShell({
   taskCounts: Record<string, number>;
   /** The sidebar starts hidden (from SIDEBAR_COOKIE). */
   sidebarCollapsed: boolean;
+  /** Tasks are shown right to left (from RTL_TASKS_COOKIE). */
+  rtlTasks: boolean;
   children: React.ReactNode;
 }) {
   return (
     <ViewsProvider views={views}>
-      <Frame
-        user={user}
-        properties={properties}
-        taskCounts={taskCounts}
-        sidebarCollapsed={sidebarCollapsed}
-      >
-        {children}
-      </Frame>
+      <RtlTasksProvider initial={rtlTasks}>
+        <Frame
+          user={user}
+          properties={properties}
+          taskCounts={taskCounts}
+          sidebarCollapsed={sidebarCollapsed}
+        >
+          {children}
+        </Frame>
+      </RtlTasksProvider>
     </ViewsProvider>
   );
 }

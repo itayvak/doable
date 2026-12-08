@@ -19,6 +19,7 @@ import {
   Input,
   NavigationList,
   NavigationListItem,
+  Switch,
   ToggleGroup,
   ToggleGroupItem,
   Typography,
@@ -32,6 +33,7 @@ import { resizeImage } from "@/lib/resize-image";
 import { PASSWORD_MIN_LENGTH, type PublicUser } from "@/lib/types";
 import { useFormAction } from "@/lib/use-form-action";
 import { useNarrow } from "@/lib/use-narrow";
+import { useRtlTasks } from "./rtl-tasks";
 
 type Props = {
   user: PublicUser;
@@ -119,25 +121,39 @@ const COLOR_MODES: { value: ColorModeSetting; label: string; icon: MaterialSymbo
   { value: "dark", label: "Dark", icon: "dark_mode" },
 ];
 
-/** The theme, light, dark or the device's. It changes as it's picked, with nothing to save. */
+/**
+ * The theme, light, dark or the device's, and whether tasks are right to left.
+ * They change as they're picked, with nothing to save.
+ */
 function AppearanceSettings() {
   const { colorModeSetting, setColorMode } = useAnvil();
+  const { rtlTasks, setRtlTasks } = useRtlTasks();
   return (
-    <div className="setting-row">
-      <Typography id="theme-label">Theme</Typography>
-      <ToggleGroup<ColorModeSetting>
-        aria-labelledby="theme-label"
-        value={colorModeSetting}
-        onValueChange={(value) => setColorMode(value)}
-        fillType="outlined"
-      >
-        {COLOR_MODES.map(({ value, label, icon }) => (
-          <ToggleGroupItem key={value} value={value} startIcon={icon}>
-            {label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-    </div>
+    <>
+      <div className="setting-row">
+        <Typography id="theme-label">Theme</Typography>
+        <ToggleGroup<ColorModeSetting>
+          aria-labelledby="theme-label"
+          value={colorModeSetting}
+          onValueChange={(value) => setColorMode(value)}
+        >
+          {COLOR_MODES.map(({ value, label, icon }) => (
+            <ToggleGroupItem key={value} value={value} startIcon={icon}>
+              {label}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
+      <label className="setting-row">
+        <span className="setting-text">
+          <Typography as="span">RTL tasks</Typography>
+          <Typography type="caption" className="muted">
+            Shows every task right to left, for titles in Hebrew or Arabic.
+          </Typography>
+        </span>
+        <Switch checked={rtlTasks} onCheckedChange={setRtlTasks} />
+      </label>
+    </>
   );
 }
 

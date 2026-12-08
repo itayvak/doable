@@ -234,6 +234,14 @@ body {
   gap: var(--avl-spacing-x2) var(--avl-spacing-x4);
 }
 
+.setting-text {
+  display: grid;
+}
+
+label.setting-row {
+  cursor: pointer;
+}
+
 .settings-back {
   display: flex;
   align-items: center;

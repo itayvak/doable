@@ -53,6 +53,7 @@ import { useSetTaskDone } from "@/lib/use-set-task-done";
 import { FilterDialog } from "./filter-dialog";
 import { GroupDialog } from "./group-dialog";
 import { OptionChip, OptionDot } from "./option-chip";
+import { useRtlTasks } from "./rtl-tasks";
 import { SortDialog } from "./sort-dialog";
 import { TaskSheet } from "./task-sheet";
 import { ViewMenu } from "./views";
@@ -342,6 +343,7 @@ function Tasks({
     });
   };
 
+  const { rtlTasks } = useRtlTasks();
   const row = (task: Task, ref?: (element: Element | null) => void, dragging = false) => {
     const done = optimisticDone.get(task.id) ?? task.done;
     // The grouped property's value is already in the group's heading, and
@@ -358,6 +360,7 @@ function Tasks({
       <ListItem
         key={task.id}
         ref={ref}
+        dir={rtlTasks ? "rtl" : undefined}
         className={["task-row", done && "task-done", dragging && "task-dragging"].filter(Boolean).join(" ")}
         onClick={() => edit(task)}
         label={

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { AppShell, SIDEBAR_COOKIE } from "@/components/app-shell";
+import { RTL_TASKS_COOKIE } from "@/lib/rtl-tasks";
 import { requireUser } from "@/lib/auth";
 import { listProperties } from "@/lib/properties";
 import { viewTaskCount } from "@/lib/grouping";
@@ -41,6 +42,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
       views={views}
       taskCounts={taskCounts}
       sidebarCollapsed={cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed"}
+      rtlTasks={cookieStore.get(RTL_TASKS_COOKIE)?.value === "on"}
     >
       {children}
     </AppShell>
