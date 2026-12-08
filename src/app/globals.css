@@ -38,8 +38,17 @@ body {
    page's title in place of the page's own heading */
 
 .shell {
+  position: relative;
   display: flex;
   height: 100dvh;
+  /* The sidebar and the rail wait off the start edge */
+  overflow: hidden;
+  --shell-offstage: -100%;
+  --shell-rail-width: calc(var(--avl-spacing-x10) + var(--avl-spacing-x2) * 2);
+}
+
+.shell:dir(rtl) {
+  --shell-offstage: 100%;
 }
 
 .shell-brand {
@@ -50,37 +59,58 @@ body {
   padding: var(--avl-spacing-x2) var(--avl-spacing-x2) var(--avl-spacing-x2) var(--avl-spacing-x4);
 }
 
-/* Hiding the sidebar slides it off the start edge while the button that
-   brings it back slides in, and the page widens to fill the space */
+/* Hiding the sidebar slides it off the start edge while the rail with the
+   button that brings it back slides in. Only they move (by transform, which
+   doesn't lay out the page again on every frame): the page takes its new
+   width at once, under the sidebar as it slides out, or beside the space it
+   slides into. */
 .shell-sidebar.avl-navigation-list,
 .shell-rail {
-  transition-duration: var(--avl-ease-length-normal);
-  transition-timing-function: var(--avl-ease-smooth);
-}
-
-.shell-sidebar.avl-navigation-list {
-  transition-property: margin-inline-start;
+  transition: transform var(--avl-ease-length-normal) var(--avl-ease-smooth);
 }
 
 .shell[data-sidebar-collapsed] .shell-sidebar.avl-navigation-list {
-  margin-inline-start: calc(var(--shell-sidebar-width) * -1);
+  position: absolute;
+  z-index: 2;
+  inset-block: 0;
+  inset-inline-start: 0;
+  transform: translateX(var(--shell-offstage));
 }
 
 .shell-rail {
-  flex-shrink: 0;
-  width: 0;
-  overflow: hidden;
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--shell-rail-width);
   background-color: var(--avl-color-surface);
-  transition-property: width;
+  transform: translateX(var(--shell-offstage));
 }
 
 .shell[data-sidebar-collapsed] .shell-rail {
-  width: calc(var(--avl-spacing-x10) + var(--avl-spacing-x2) * 2);
+  transform: none;
+}
+
+@media (width >= 840px) {
+  .shell[data-sidebar-collapsed] .shell-main {
+    margin-inline-start: var(--shell-rail-width);
+  }
 }
 
 .shell-rail-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
   width: max-content;
+  height: 100%;
   padding: var(--avl-spacing-x2);
+}
+
+/* At the foot of the rail, where the sidebar has the user's menu */
+.shell-rail-user {
+  margin-top: auto;
+  padding-bottom: var(--avl-spacing-x1);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -164,8 +194,58 @@ body {
   max-width: calc(100vw - var(--avl-spacing-x8));
 }
 
-.tab-panel {
-  padding-top: var(--avl-spacing-x4);
+/* Settings: the sections listed beside the open one, or on narrow screens
+   the list, then the open section in its place */
+.settings-dialog.avl-dialog-popup {
+  width: 960px;
+  max-width: calc(100vw - var(--avl-spacing-x8));
+}
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: var(--avl-spacing-x8);
+  /* So switching sections doesn't make the dialog jump in size */
+  min-height: min(600px, calc(100dvh - 160px));
+}
+
+.settings-nav.avl-navigation-list {
+  height: auto;
+}
+
+/* The dialog's own padding is enough, so the items line up with its title */
+.settings-nav .avl-navigation-list-body {
+  padding-inline-start: 0;
+}
+
+.settings-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--avl-spacing-x4);
+}
+
+/* A setting's name, with its control at the end of the line (or under it, if it doesn't fit) */
+.setting-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--avl-spacing-x2) var(--avl-spacing-x4);
+}
+
+.settings-back {
+  display: flex;
+  align-items: center;
+  gap: var(--avl-spacing-x2);
+  margin-inline-start: calc(var(--avl-spacing-x2) * -1);
+}
+
+@media (width < 840px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
 }
 
 .avatar-row {

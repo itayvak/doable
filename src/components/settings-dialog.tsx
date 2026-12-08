@@ -15,17 +15,23 @@ import {
   FieldDescription,
   FieldError,
   FileInput,
+  IconButton,
   Input,
-  Tabs,
-  TabsList,
-  TabsPanel,
-  TabsTab,
+  NavigationList,
+  NavigationListItem,
+  ToggleGroup,
+  ToggleGroupItem,
+  Typography,
+  useAnvil,
   useSnackbar,
+  type ColorModeSetting,
+  type MaterialSymbol,
 } from "anvilui";
 import { changePassword, updateProfile } from "@/app/actions/account";
 import { resizeImage } from "@/lib/resize-image";
 import { PASSWORD_MIN_LENGTH, type PublicUser } from "@/lib/types";
 import { useFormAction } from "@/lib/use-form-action";
+import { useNarrow } from "@/lib/use-narrow";
 
 type Props = {
   user: PublicUser;
@@ -33,36 +39,111 @@ type Props = {
   onOpenChange: (open: boolean) => void;
 };
 
-/** The current user's account: profile and password. */
+type Section = "profile" | "appearance";
+
+/** The dialog's sections, in the order they're listed. */
+const SECTIONS: { value: Section; label: string; icon: MaterialSymbol }[] = [
+  { value: "profile", label: "Profile", icon: "person" },
+  { value: "appearance", label: "Appearance", icon: "palette" },
+];
+
+/**
+ * The app's settings, in sections. On wide screens the sections are listed
+ * beside the one that's open, starting with the first. On narrow ones the
+ * list comes first, and a section opens in its place, with a back button.
+ */
 export function SettingsDialog({ user, open, onOpenChange }: Props) {
+  const narrow = useNarrow();
+  // Null until one is picked: the list on narrow screens, the first section on wide ones.
+  const [picked, setPicked] = useState<Section | null>(null);
+  // Every open starts over from the list or the first section.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setPicked(null);
+  }
+  const section = SECTIONS.find((s) => s.value === (picked ?? (narrow ? null : SECTIONS[0].value)));
   const close = () => onOpenChange(false);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPopup className="dialog-form">
-        <DialogTitle>Account</DialogTitle>
-        <Tabs defaultValue="profile">
-          <TabsList>
-            <TabsTab value="profile" icon="person">
-              Profile
-            </TabsTab>
-            <TabsTab value="password" icon="lock">
-              Password
-            </TabsTab>
-          </TabsList>
-          <TabsPanel value="profile" className="tab-panel">
-            <ProfileForm user={user} onDone={close} />
-          </TabsPanel>
-          <TabsPanel value="password" className="tab-panel">
-            <PasswordForm user={user} onDone={close} />
-          </TabsPanel>
-        </Tabs>
+      <DialogPopup className="dialog-wide settings-dialog">
+        {narrow && section ? (
+          <div className="settings-back">
+            <IconButton
+              icon="arrow_back"
+              aria-label="All settings"
+              fillType="text"
+              onClick={() => setPicked(null)}
+            />
+            <DialogTitle>{section.label}</DialogTitle>
+          </div>
+        ) : (
+          <DialogTitle>Settings</DialogTitle>
+        )}
+        <div className="settings-layout">
+          {(!narrow || !section) && (
+            <NavigationList aria-label="Settings sections" className="settings-nav">
+              {SECTIONS.map(({ value, label, icon }) => (
+                <NavigationListItem
+                  key={value}
+                  icon={icon}
+                  label={label}
+                  active={!narrow && value === section?.value}
+                  onClick={() => setPicked(value)}
+                  render={<button type="button" />}
+                />
+              ))}
+            </NavigationList>
+          )}
+          {section && (
+            <section className="settings-section" aria-label={section.label}>
+              {!narrow && (
+                <Typography type="h6" as="h3">
+                  {section.label}
+                </Typography>
+              )}
+              {section.value === "profile" && <ProfileForm user={user} onDone={close} />}
+              {section.value === "appearance" && <AppearanceSettings />}
+            </section>
+          )}
+        </div>
       </DialogPopup>
     </Dialog>
   );
 }
 
+const COLOR_MODES: { value: ColorModeSetting; label: string; icon: MaterialSymbol }[] = [
+  { value: "system", label: "System", icon: "brightness_auto" },
+  { value: "light", label: "Light", icon: "light_mode" },
+  { value: "dark", label: "Dark", icon: "dark_mode" },
+];
+
+/** The theme, light, dark or the device's. It changes as it's picked, with nothing to save. */
+function AppearanceSettings() {
+  const { colorModeSetting, setColorMode } = useAnvil();
+  return (
+    <div className="setting-row">
+      <Typography id="theme-label">Theme</Typography>
+      <ToggleGroup<ColorModeSetting>
+        aria-labelledby="theme-label"
+        value={colorModeSetting}
+        onValueChange={(value) => setColorMode(value)}
+        fillType="outlined"
+      >
+        {COLOR_MODES.map(({ value, label, icon }) => (
+          <ToggleGroupItem key={value} value={value} startIcon={icon}>
+            {label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </div>
+  );
+}
+
 function ProfileForm({ user, onDone }: { user: PublicUser; onDone: () => void }) {
   const snackbar = useSnackbar();
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const [picture, setPicture] = useState<File[]>([]);
   const [removePicture, setRemovePicture] = useState(false);
 
@@ -93,69 +174,102 @@ function ProfileForm({ user, onDone }: { user: PublicUser; onDone: () => void })
   const shownPicture = previewUrl ?? (removePicture ? undefined : (user.avatarUrl ?? undefined));
 
   return (
-    <form {...formProps} className="form">
-      <div className="avatar-row">
-        <Avatar name={user.username} src={shownPicture} size="big" aria-hidden />
-        <Field invalid={invalid("avatar")} className="grow">
-          <FileInput
-            name="avatar"
-            size="small"
-            accept="image/*"
-            label="Choose a picture"
-            value={picture}
-            onValueChange={(files) => {
-              setPicture(files);
-              if (files.length) setRemovePicture(false);
-            }}
+    <>
+      <form {...formProps} className="form">
+        <div className="avatar-row">
+          <Avatar name={user.username} src={shownPicture} size="big" aria-hidden />
+          <Field invalid={invalid("avatar")} className="grow">
+            <FileInput
+              name="avatar"
+              size="small"
+              accept="image/*"
+              label="Choose a picture"
+              value={picture}
+              onValueChange={(files) => {
+                setPicture(files);
+                if (files.length) setRemovePicture(false);
+              }}
+            />
+            <FieldError match={invalid("avatar")}>{error("avatar")}</FieldError>
+          </Field>
+        </div>
+        {user.avatarUrl && !removePicture && !picture.length && (
+          <Button
+            fillType="text"
+            color="error"
+            startIcon="delete"
+            className="start"
+            onClick={() => setRemovePicture(true)}
+          >
+            Remove picture
+          </Button>
+        )}
+        <Field invalid={invalid("username")}>
+          <Input
+            label="Username"
+            name="username"
+            defaultValue={user.username}
+            autoComplete="username"
+            autoCapitalize="none"
+            required
           />
-          <FieldError match={invalid("avatar")}>{error("avatar")}</FieldError>
+          <FieldError match={invalid("username")}>{error("username")}</FieldError>
         </Field>
-      </div>
-      {user.avatarUrl && !removePicture && !picture.length && (
+        <Field invalid={invalid("email")}>
+          <Input
+            label="Email"
+            name="email"
+            type="email"
+            defaultValue={user.email}
+            autoComplete="email"
+            required
+          />
+          <FieldError match={invalid("email")}>{error("email")}</FieldError>
+        </Field>
         <Button
-          fillType="text"
-          color="error"
-          startIcon="delete"
+          fillType="outlined"
+          startIcon="lock"
           className="start"
-          onClick={() => setRemovePicture(true)}
+          onClick={() => setPasswordOpen(true)}
         >
-          Remove picture
+          Change password
         </Button>
-      )}
-      <Field invalid={invalid("username")}>
-        <Input
-          label="Username"
-          name="username"
-          defaultValue={user.username}
-          autoComplete="username"
-          autoCapitalize="none"
-          required
-        />
-        <FieldError match={invalid("username")}>{error("username")}</FieldError>
-      </Field>
-      <Field invalid={invalid("email")}>
-        <Input
-          label="Email"
-          name="email"
-          type="email"
-          defaultValue={user.email}
-          autoComplete="email"
-          required
-        />
-        <FieldError match={invalid("email")}>{error("email")}</FieldError>
-      </Field>
-      {message && (
-        <Card color="error" role="alert">
-          <CardContent>{message}</CardContent>
-        </Card>
-      )}
-      <DialogActions>
-        <DialogClose render={<Button fillType="text" />}>Cancel</DialogClose>
-        <Button type="submit" loading={pending}>
-          Save
-        </Button>
-      </DialogActions>
-    </form>
+        {message && (
+          <Card color="error" role="alert">
+            <CardContent>{message}</CardContent>
+          </Card>
+        )}
+        <DialogActions>
+          <DialogClose render={<Button fillType="text" />}>Cancel</DialogClose>
+          <Button type="submit" loading={pending}>
+            Save
+          </Button>
+        </DialogActions>
+      </form>
+      {/* Outside the form: React sends events up through portals, so the
+          password form's submit would reach this one too. */}
+      <PasswordDialog user={user} open={passwordOpen} onOpenChange={setPasswordOpen} />
+    </>
+  );
+}
+
+/** Changing the password, in a dialog over the settings. */
+function PasswordDialog({
+  user,
+  open,
+  onOpenChange,
+}: {
+  user: PublicUser;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogPopup className="dialog-form">
+        <DialogTitle>Change password</DialogTitle>
+        <PasswordForm user={user} onDone={() => onOpenChange(false)} />
+      </DialogPopup>
+    </Dialog>
   );
 }
 

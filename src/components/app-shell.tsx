@@ -11,8 +11,6 @@ import {
   MenuGroup,
   MenuItem,
   MenuPopup,
-  MenuSubmenu,
-  MenuSubmenuTrigger,
   MenuTrigger,
   NavigationDrawer,
   NavigationDrawerPopup,
@@ -22,8 +20,6 @@ import {
   NavigationListItem,
   NavigationListSection,
   Typography,
-  useAnvil,
-  type ColorModeSetting,
   type MaterialSymbol,
 } from "anvilui";
 import { logout } from "@/app/actions/auth";
@@ -56,12 +52,6 @@ function pageTitle(pathname: string, views: TaskView[]): string {
 export const SIDEBAR_COOKIE = "sidebar";
 /** The sidebar's width until it's dragged, in px (NavigationList's default). */
 const SIDEBAR_WIDTH = 280;
-
-const COLOR_MODES: { value: ColorModeSetting; label: string; icon: MaterialSymbol }[] = [
-  { value: "system", label: "System", icon: "brightness_auto" },
-  { value: "light", label: "Light", icon: "light_mode" },
-  { value: "dark", label: "Dark", icon: "dark_mode" },
-];
 
 /**
  * The frame around every logged-in page: a sidebar on wide screens, and on
@@ -117,13 +107,12 @@ function Frame({
 }) {
   const pathname = usePathname();
   const { views, open: openView } = useViews();
-  const { colorModeSetting, setColorMode } = useAnvil();
   const [dialog, setDialog] = useState<"settings" | "users" | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const avatarSrc = user.avatarUrl ?? undefined;
 
   // Hidden by sliding it off the start edge, rather than unmounted, so it keeps
-  // the width it was dragged to. Its width is kept here so the CSS knows how far.
+  // the width it was dragged to.
   const [collapsed, setCollapsed] = useState(sidebarCollapsed);
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_WIDTH);
   const hideButton = useRef<HTMLButtonElement>(null);
@@ -149,29 +138,14 @@ function Frame({
       <MenuTrigger render={trigger} />
       <MenuPopup side={side} align={align}>
         <MenuGroup>
-          <MenuItem startIcon="account_circle" onClick={() => setDialog("settings")}>
-            Account
+          <MenuItem startIcon="settings" onClick={() => setDialog("settings")}>
+            Settings
           </MenuItem>
           {user.isAdmin && (
             <MenuItem startIcon="group" onClick={() => setDialog("users")}>
               Manage users
             </MenuItem>
           )}
-          <MenuSubmenu>
-            <MenuSubmenuTrigger startIcon="palette">Theme</MenuSubmenuTrigger>
-            <MenuPopup>
-              {COLOR_MODES.map(({ value, label, icon }) => (
-                <MenuItem
-                  key={value}
-                  startIcon={icon}
-                  endIcon={colorModeSetting === value ? "check" : undefined}
-                  onClick={() => setColorMode(value)}
-                >
-                  {label}
-                </MenuItem>
-              ))}
-            </MenuPopup>
-          </MenuSubmenu>
         </MenuGroup>
         <MenuGroup>
           <MenuItem startIcon="logout" onClick={() => logout()}>
@@ -266,11 +240,7 @@ function Frame({
   );
 
   return (
-    <div
-      className="shell"
-      data-sidebar-collapsed={collapsed || undefined}
-      style={{ "--shell-sidebar-width": `${sidebarWidth}px` } as React.CSSProperties}
-    >
+    <div className="shell" data-sidebar-collapsed={collapsed || undefined}>
       <AppBar
         label={pageTitle(pathname, views)}
         labelAs="h1"
@@ -328,6 +298,20 @@ function Frame({
             color="container"
             onClick={() => setSidebarCollapsed(false)}
           />
+          {/* The user's menu, which the hidden sidebar has at its foot. */}
+          <div className="shell-rail-user">
+            {userMenu(
+              <Avatar
+                clickable
+                name={user.username}
+                src={avatarSrc}
+                size="small"
+                title={user.username}
+              />,
+              "top",
+              "start",
+            )}
+          </div>
         </div>
       </div>
 
