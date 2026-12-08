@@ -59,6 +59,17 @@ body {
   padding: var(--avl-spacing-x2) var(--avl-spacing-x2) var(--avl-spacing-x2) var(--avl-spacing-x4);
 }
 
+/* The app's icon and name, at the top of the sidebar and the drawer */
+.shell-logo {
+  display: flex;
+  align-items: center;
+  gap: var(--avl-spacing-x2);
+}
+
+.shell-logo-image {
+  flex-shrink: 0;
+}
+
 /* Hiding the sidebar slides it off the start edge while the rail with the
    button that brings it back slides in. Only they move (by transform, which
    doesn't lay out the page again on every frame): the page takes its new

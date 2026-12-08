@@ -49,6 +49,11 @@ function pageTitle(pathname: string, views: TaskView[]): string {
   return "Doable";
 }
 
+/** The app's icon, beside its name. The same file as the favicon (src/app/icon.svg). */
+function Logo() {
+  return <img src="/icon.svg" alt="" width={28} height={28} className="shell-logo-image" />;
+}
+
 /** Remembers whether the sidebar is hidden on wide screens, so it's drawn that way from the server. */
 export const SIDEBAR_COOKIE = "sidebar";
 /** The sidebar's width until it's dragged, in px (NavigationList's default). */
@@ -264,7 +269,12 @@ function Frame({
               }
             />
             <NavigationDrawerPopup className="shell-drawer">
-              {navigation(<NavigationDrawerTitle>Doable</NavigationDrawerTitle>)}
+              {navigation(
+                <NavigationDrawerTitle className="shell-logo">
+                  <Logo />
+                  Doable
+                </NavigationDrawerTitle>,
+              )}
             </NavigationDrawerPopup>
           </NavigationDrawer>
         }
@@ -277,7 +287,8 @@ function Frame({
 
       {navigation(
         <div className="shell-brand">
-          <Typography type="h6" as="span">
+          <Typography type="h6" as="span" className="shell-logo">
+            <Logo />
             Doable
           </Typography>
           <IconButton
