@@ -55,6 +55,7 @@ import { useAction } from "@/lib/use-action";
 import { IconPicker } from "./icon-picker";
 import { OptionDot } from "./option-chip";
 import { PropertyChip } from "./property-chip";
+import { useWorkspace } from "./workspaces";
 
 type DraftOption = { key: string; id?: string; label: string; color: OptionColor };
 
@@ -106,6 +107,7 @@ export function PropertyForm({
     property && isDateType(property.type) ? (property.defaultValue as DateDefault | null) : null,
   );
 
+  const { workspace } = useWorkspace();
   const { run, pending, message, error, invalid, clear, reset } = useAction(saveProperty, () =>
     onDone(name.trim()),
   );
@@ -183,7 +185,7 @@ export function PropertyForm({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    run({
+    run(workspace.id, {
       id: property?.id,
       name,
       type,

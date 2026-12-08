@@ -37,6 +37,7 @@ import { useNarrow } from "@/lib/use-narrow";
 import { useSetTaskDone } from "@/lib/use-set-task-done";
 import { PropertyChip } from "./property-chip";
 import { useRtlTasks } from "./rtl-tasks";
+import { useWorkspace } from "./workspaces";
 
 type Props = {
   open: boolean;
@@ -62,6 +63,7 @@ type Draft = { taskId?: string; input: TaskInput; result: ActionResult };
  */
 export function TaskSheet({ open, onOpenChange, properties, task, values }: Props) {
   const snackbar = useSnackbar();
+  const { workspace } = useWorkspace();
   // Remounts the form on every open, so it starts from `task` (or empty) and
   // without old errors. Kept until the next open, so it doesn't change while
   // the sheet animates closed.
@@ -87,7 +89,7 @@ export function TaskSheet({ open, onOpenChange, properties, task, values }: Prop
     onOpenChange(false);
     let result: ActionResult;
     try {
-      result = await (taskId ? updateTask(taskId, input) : createTask(input));
+      result = await (taskId ? updateTask(taskId, input) : createTask(workspace.id, input));
     } catch {
       result = { ok: false, message: "Couldn't reach the server. Check your connection and try again." };
     }

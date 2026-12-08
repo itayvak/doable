@@ -11,8 +11,8 @@ type TaskRow = {
   checklist_values: { property_id: string; items: ChecklistItem[] }[];
 };
 
-/** The user's tasks: open ones first, newest first, with their property values. */
-export async function listTasks(userId: string): Promise<Task[]> {
+/** A workspace's tasks: open ones first, newest first, with their property values. */
+export async function listTasks(workspaceId: string): Promise<Task[]> {
   const { rows } = await query<TaskRow>(
     `SELECT t.id, t.title, t.completed_at IS NOT NULL AS done,
             COALESCE(
@@ -53,9 +53,9 @@ export async function listTasks(userId: string): Promise<Task[]> {
               '[]'::json
             ) AS checklist_values
        FROM tasks t
-      WHERE t.user_id = $1 AND t.deleted_at IS NULL
+      WHERE t.workspace_id = $1 AND t.deleted_at IS NULL
       ORDER BY t.completed_at IS NOT NULL, t.created_at DESC`,
-    [userId],
+    [workspaceId],
   );
 
   return rows.map((row) => {

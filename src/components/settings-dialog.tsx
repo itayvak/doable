@@ -9,6 +9,7 @@ import {
   Dialog,
   DialogActions,
   DialogClose,
+  DialogDescription,
   DialogPopup,
   DialogTitle,
   Field,
@@ -29,11 +30,15 @@ import {
   type MaterialSymbol,
 } from "anvilui";
 import { changePassword, updateProfile } from "@/app/actions/account";
+import { deleteWorkspace, updateWorkspace } from "@/app/actions/workspaces";
 import { resizeImage } from "@/lib/resize-image";
-import { PASSWORD_MIN_LENGTH, type PublicUser } from "@/lib/types";
+import { NAME_MAX_LENGTH, PASSWORD_MIN_LENGTH, type PublicUser, type Workspace } from "@/lib/types";
+import { useAction } from "@/lib/use-action";
 import { useFormAction } from "@/lib/use-form-action";
 import { useNarrow } from "@/lib/use-narrow";
+import { IconPicker } from "./icon-picker";
 import { useRtlTasks } from "./rtl-tasks";
+import { useWorkspace } from "./workspaces";
 
 type Props = {
   user: PublicUser;
@@ -41,11 +46,12 @@ type Props = {
   onOpenChange: (open: boolean) => void;
 };
 
-type Section = "profile" | "appearance";
+type Section = "profile" | "workspace" | "appearance";
 
 /** The dialog's sections, in the order they're listed. */
 const SECTIONS: { value: Section; label: string; icon: MaterialSymbol }[] = [
   { value: "profile", label: "Profile", icon: "person" },
+  { value: "workspace", label: "Workspace", icon: "workspaces" },
   { value: "appearance", label: "Appearance", icon: "palette" },
 ];
 
@@ -106,6 +112,7 @@ export function SettingsDialog({ user, open, onOpenChange }: Props) {
                 </Typography>
               )}
               {section.value === "profile" && <ProfileForm user={user} onDone={close} />}
+              {section.value === "workspace" && <WorkspaceSettings onDone={close} />}
               {section.value === "appearance" && <AppearanceSettings />}
             </section>
           )}
@@ -121,38 +128,147 @@ const COLOR_MODES: { value: ColorModeSetting; label: string; icon: MaterialSymbo
   { value: "dark", label: "Dark", icon: "dark_mode" },
 ];
 
-/**
- * The theme, light, dark or the device's, and whether tasks are right to left.
- * They change as they're picked, with nothing to save.
- */
+/** The theme, light, dark or the device's. It changes as it's picked, with nothing to save. */
 function AppearanceSettings() {
   const { colorModeSetting, setColorMode } = useAnvil();
+  return (
+    <div className="setting-row">
+      <Typography id="theme-label">Theme</Typography>
+      <ToggleGroup<ColorModeSetting>
+        aria-labelledby="theme-label"
+        value={colorModeSetting}
+        onValueChange={(value) => setColorMode(value)}
+      >
+        {COLOR_MODES.map(({ value, label, icon }) => (
+          <ToggleGroupItem key={value} value={value} startIcon={icon}>
+            {label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </div>
+  );
+}
+
+/**
+ * The current workspace: its name and icon (saved with Save), whether its
+ * tasks are right to left (as it's switched), and deleting it.
+ */
+function WorkspaceSettings({ onDone }: { onDone: () => void }) {
+  const { workspace, workspaces } = useWorkspace();
   const { rtlTasks, setRtlTasks } = useRtlTasks();
+  const snackbar = useSnackbar();
+  const [name, setName] = useState(workspace.name);
+  const [icon, setIcon] = useState<MaterialSymbol>(workspace.icon);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const { run, pending, message, error, invalid, clear } = useAction(updateWorkspace, () => {
+    snackbar.show({ message: "Workspace saved" });
+    onDone();
+  });
+  const only = workspaces.length <= 1;
+
   return (
     <>
-      <div className="setting-row">
-        <Typography id="theme-label">Theme</Typography>
-        <ToggleGroup<ColorModeSetting>
-          aria-labelledby="theme-label"
-          value={colorModeSetting}
-          onValueChange={(value) => setColorMode(value)}
-        >
-          {COLOR_MODES.map(({ value, label, icon }) => (
-            <ToggleGroupItem key={value} value={value} startIcon={icon}>
-              {label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </div>
-      <label className="setting-row">
-        <span className="setting-text">
-          <Typography as="span">RTL tasks</Typography>
-          <Typography type="caption" className="muted">
-            Shows every task right to left, for titles in Hebrew or Arabic.
+      <form
+        className="form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          run(workspace.id, { name, icon });
+        }}
+      >
+        <div className="name-row">
+          <IconPicker
+            value={icon}
+            onValueChange={(value) => {
+              setIcon(value);
+              clear("icon");
+            }}
+          />
+          <Field invalid={invalid("name")} className="grow">
+            <Input
+              label="Name"
+              value={name}
+              onValueChange={(value) => {
+                setName(value);
+                clear("name");
+              }}
+              maxLength={NAME_MAX_LENGTH}
+              autoComplete="off"
+              required
+            />
+            <FieldError match={invalid("name")}>{error("name")}</FieldError>
+          </Field>
+        </div>
+        {error("icon") && (
+          <Typography type="caption" className="error-text" role="alert">
+            {error("icon")}
           </Typography>
-        </span>
-        <Switch checked={rtlTasks} onCheckedChange={setRtlTasks} />
-      </label>
+        )}
+        <label className="setting-row">
+          <span className="setting-text">
+            <Typography as="span">RTL tasks</Typography>
+            <Typography type="caption" className="muted">
+              Shows this workspace&apos;s tasks right to left, for titles in Hebrew or Arabic.
+            </Typography>
+          </span>
+          <Switch checked={rtlTasks} onCheckedChange={setRtlTasks} />
+        </label>
+        <Button
+          fillType="outlined"
+          color="error"
+          startIcon="delete"
+          className="start"
+          disabled={only}
+          onClick={() => setDeleteOpen(true)}
+        >
+          Delete workspace
+        </Button>
+        {only && (
+          <Typography type="caption" className="muted">
+            This is your only workspace, so it can&apos;t be deleted.
+          </Typography>
+        )}
+        {message && (
+          <Card color="error" role="alert">
+            <CardContent>{message}</CardContent>
+          </Card>
+        )}
+        <DialogActions>
+          <DialogClose render={<Button fillType="text" />}>Cancel</DialogClose>
+          <Button type="submit" loading={pending}>
+            Save
+          </Button>
+        </DialogActions>
+      </form>
+      {/* Outside the form, like the password dialog. */}
+      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <DialogPopup className="dialog-form">
+          <DeleteWorkspace workspace={workspace} />
+        </DialogPopup>
+      </Dialog>
+    </>
+  );
+}
+
+/** Confirms deleting a workspace. On success the action goes to another workspace's All Tasks. */
+function DeleteWorkspace({ workspace }: { workspace: Workspace }) {
+  const { run, pending, message } = useAction(deleteWorkspace);
+  return (
+    <>
+      <DialogTitle>Delete workspace &quot;{workspace.name}&quot;?</DialogTitle>
+      <DialogDescription>
+        Every task, property and view in it is deleted for good. This can&apos;t be undone.
+      </DialogDescription>
+      {message && (
+        <Card color="error" role="alert">
+          <CardContent>{message}</CardContent>
+        </Card>
+      )}
+      <DialogActions>
+        <DialogClose render={<Button fillType="text" />}>Cancel</DialogClose>
+        <Button color="error" startIcon="delete" loading={pending} onClick={() => run(workspace.id)}>
+          Delete
+        </Button>
+      </DialogActions>
     </>
   );
 }

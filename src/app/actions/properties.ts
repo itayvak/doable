@@ -16,14 +16,20 @@ import {
   type PropertyValue,
 } from "@/lib/types";
 import { isUuid } from "@/lib/users";
+import { lockWorkspace } from "@/lib/workspaces";
 
-// Every action checks the session and only touches the caller's own properties.
+// Every action checks the session and only touches properties in the caller's
+// own workspaces.
 
 const SIGNED_OUT: ActionResult = { ok: false, message: "Your session ended. Log in again." };
 const NOT_FOUND: ActionResult = { ok: false, message: "That property doesn't exist anymore." };
+const NO_WORKSPACE: ActionResult = { ok: false, message: "That workspace doesn't exist anymore." };
 
-/** Creates a property, or updates one when `id` is given. Takes the whole option list. */
-export async function saveProperty(raw: unknown): Promise<ActionResult> {
+/**
+ * Creates a property in one of the user's workspaces, or updates one when `id`
+ * is given (in whichever workspace it's in). Takes the whole option list.
+ */
+export async function saveProperty(workspaceId: string, raw: unknown): Promise<ActionResult> {
   const me = await getCurrentUser();
   if (!me) return SIGNED_OUT;
 
@@ -49,27 +55,29 @@ export async function saveProperty(raw: unknown): Promise<ActionResult> {
       let propertyId: string;
 
       if (!id) {
-        // Serialise creates per user, so the count and the next position are right.
-        await client.query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", [me.id]);
+        // Serialise creates per workspace, so the count and the next position are right.
+        if (!(await lockWorkspace(client, me.id, workspaceId))) return NO_WORKSPACE;
         const { rows } = await client.query<{ count: number; next: number }>(
           `SELECT count(*)::int AS count, COALESCE(max(position) + 1, 0) AS next
-             FROM task_properties WHERE user_id = $1`,
-          [me.id],
+             FROM task_properties WHERE workspace_id = $1`,
+          [workspaceId],
         );
         if (rows[0].count >= MAX_PROPERTIES) {
-          return { ok: false, message: `You can have at most ${MAX_PROPERTIES} properties.` };
+          return { ok: false, message: `A workspace can have at most ${MAX_PROPERTIES} properties.` };
         }
         const inserted = await client.query<{ id: string }>(
           `INSERT INTO task_properties
-             (user_id, name, type, icon, required, show_in_list, min_value, max_value, prefix,
+             (workspace_id, name, type, icon, required, show_in_list, min_value, max_value, prefix,
               relative_dates, position)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
-          [me.id, name, type, icon, required, showInList, min, max, prefix, relativeDates, rows[0].next],
+          [workspaceId, name, type, icon, required, showInList, min, max, prefix, relativeDates, rows[0].next],
         );
         propertyId = inserted.rows[0].id;
       } else {
         const { rows } = await client.query<{ type: PropertyType }>(
-          "SELECT type FROM task_properties WHERE id = $1 AND user_id = $2 FOR UPDATE",
+          `SELECT type FROM task_properties
+            WHERE id = $1 AND workspace_id IN (SELECT id FROM workspaces WHERE user_id = $2)
+              FOR UPDATE`,
           [id, me.id],
         );
         if (!rows[0]) return NOT_FOUND;
@@ -199,21 +207,22 @@ export async function deleteProperty(id: string): Promise<ActionResult> {
   if (!me) return SIGNED_OUT;
   if (!isUuid(id)) return NOT_FOUND;
 
-  const { rowCount } = await query("DELETE FROM task_properties WHERE id = $1 AND user_id = $2", [
-    id,
-    me.id,
-  ]);
+  const { rowCount } = await query(
+    `DELETE FROM task_properties
+      WHERE id = $1 AND workspace_id IN (SELECT id FROM workspaces WHERE user_id = $2)`,
+    [id, me.id],
+  );
   if (!rowCount) return NOT_FOUND;
   refresh();
   return { ok: true };
 }
 
 /**
- * Puts the user's properties in the order of `ids`, which must list each of
+ * Puts a workspace's properties in the order of `ids`, which must list each of
  * them once. Visible properties always come before hidden ones, so each keeps
  * to its own group.
  */
-export async function reorderProperties(ids: string[]): Promise<ActionResult> {
+export async function reorderProperties(workspaceId: string, ids: string[]): Promise<ActionResult> {
   const me = await getCurrentUser();
   if (!me) return SIGNED_OUT;
   if (!Array.isArray(ids) || !ids.every((id) => typeof id === "string" && isUuid(id))) {
@@ -221,9 +230,10 @@ export async function reorderProperties(ids: string[]): Promise<ActionResult> {
   }
 
   const matched = await transaction(async (client) => {
+    if (!(await lockWorkspace(client, me.id, workspaceId))) return false;
     const { rows } = await client.query<{ id: string; show_in_list: boolean }>(
-      "SELECT id, show_in_list FROM task_properties WHERE user_id = $1 FOR UPDATE",
-      [me.id],
+      "SELECT id, show_in_list FROM task_properties WHERE workspace_id = $1 FOR UPDATE",
+      [workspaceId],
     );
     const visible = new Map(rows.map((row) => [row.id, row.show_in_list]));
     if (ids.length !== rows.length || new Set(ids).size !== ids.length || !ids.every((id) => visible.has(id))) {

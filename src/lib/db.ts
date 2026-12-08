@@ -35,12 +35,27 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS sessions_user_id_idx ON sessions (user_id);
 
+-- Each user's separate places, each with its own tasks, properties and views.
+-- Which one a browser shows is kept in a cookie (see lib/workspaces.ts).
+CREATE TABLE IF NOT EXISTS workspaces (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name       text NOT NULL CHECK (length(name) BETWEEN 1 AND 50),
+  -- A Material Symbol name, shown next to the workspace in the user menu.
+  icon       text NOT NULL,
+  -- Its tasks (their rows and the title in their form) are shown right to left.
+  rtl_tasks  boolean NOT NULL DEFAULT false,
+  position   integer NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS workspaces_name_key ON workspaces (user_id, lower(name));
+
 -- Tasks have a title and a done state; everything else is a property the
 -- user defines (like Notion's database fields), with values stored per task.
 
 CREATE TABLE IF NOT EXISTS task_properties (
-  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id uuid NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   name       text NOT NULL CHECK (length(name) BETWEEN 1 AND 50),
   type       text NOT NULL CONSTRAINT task_properties_type_check CHECK (type IN
                ('text', 'long_text', 'number', 'boolean', 'date', 'datetime', 'select', 'multi_select', 'checklist')),
@@ -63,8 +78,6 @@ CREATE TABLE IF NOT EXISTS task_properties (
   position   integer NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE UNIQUE INDEX IF NOT EXISTS task_properties_name_key
-  ON task_properties (user_id, lower(name));
 -- Properties made before icons existed get their type's default icon.
 ALTER TABLE task_properties ADD COLUMN IF NOT EXISTS icon text;
 UPDATE task_properties SET icon = CASE type
@@ -109,7 +122,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS task_property_options_label_key
 
 CREATE TABLE IF NOT EXISTS tasks (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id      uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  workspace_id uuid NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   title        text NOT NULL CHECK (length(title) BETWEEN 1 AND 500),
   completed_at timestamptz,
   -- Set when deleted, so the delete can be undone; purged after a day.
@@ -117,7 +130,6 @@ CREATE TABLE IF NOT EXISTS tasks (
   created_at   timestamptz NOT NULL DEFAULT now(),
   updated_at   timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS tasks_user_id_idx ON tasks (user_id, created_at);
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
 
 -- Text, number, boolean, date and datetime values: one row per task and
@@ -177,7 +189,7 @@ CREATE INDEX IF NOT EXISTS task_checklist_items_property_id_idx
 -- of deleted properties stay in them and are ignored.
 CREATE TABLE IF NOT EXISTS task_views (
   id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id        uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  workspace_id   uuid NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   name           text NOT NULL CHECK (length(name) BETWEEN 1 AND 50),
   icon           text NOT NULL,
   filters        jsonb NOT NULL DEFAULT '[]',
@@ -186,7 +198,6 @@ CREATE TABLE IF NOT EXISTS task_views (
   position       integer NOT NULL,
   created_at     timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS task_views_user_id_idx ON task_views (user_id, position);
 -- The property whose values group the view's tasks, or NULL for one list.
 ALTER TABLE task_views ADD COLUMN IF NOT EXISTS group_by uuid
   REFERENCES task_properties(id) ON DELETE SET NULL;
@@ -201,6 +212,44 @@ ALTER TABLE task_views ADD COLUMN IF NOT EXISTS show_count boolean NOT NULL DEFA
 -- 'list', or 'board': a column per group (it's always grouped).
 ALTER TABLE task_views ADD COLUMN IF NOT EXISTS layout text NOT NULL DEFAULT 'list'
   CHECK (layout IN ('list', 'board'));
+
+-- Databases from before workspaces have properties, tasks and views per user:
+-- each user gets a "Personal" workspace, and everything of theirs moves into it.
+-- Dropping user_id drops the indexes on it too; they're made again below.
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+              WHERE table_schema = current_schema() AND table_name = 'tasks'
+                AND column_name = 'user_id') THEN
+    INSERT INTO workspaces (user_id, name, icon, position)
+      SELECT u.id, 'Personal', 'home', 0 FROM users u
+       WHERE NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.user_id = u.id);
+
+    ALTER TABLE task_properties ADD COLUMN IF NOT EXISTS workspace_id uuid
+      REFERENCES workspaces(id) ON DELETE CASCADE;
+    UPDATE task_properties t SET workspace_id = w.id
+      FROM workspaces w WHERE w.user_id = t.user_id AND w.position = 0;
+    ALTER TABLE task_properties ALTER COLUMN workspace_id SET NOT NULL;
+    ALTER TABLE task_properties DROP COLUMN user_id;
+
+    ALTER TABLE tasks ADD COLUMN IF NOT EXISTS workspace_id uuid
+      REFERENCES workspaces(id) ON DELETE CASCADE;
+    UPDATE tasks t SET workspace_id = w.id
+      FROM workspaces w WHERE w.user_id = t.user_id AND w.position = 0;
+    ALTER TABLE tasks ALTER COLUMN workspace_id SET NOT NULL;
+    ALTER TABLE tasks DROP COLUMN user_id;
+
+    ALTER TABLE task_views ADD COLUMN IF NOT EXISTS workspace_id uuid
+      REFERENCES workspaces(id) ON DELETE CASCADE;
+    UPDATE task_views t SET workspace_id = w.id
+      FROM workspaces w WHERE w.user_id = t.user_id AND w.position = 0;
+    ALTER TABLE task_views ALTER COLUMN workspace_id SET NOT NULL;
+    ALTER TABLE task_views DROP COLUMN user_id;
+  END IF;
+END $$;
+CREATE UNIQUE INDEX IF NOT EXISTS task_properties_name_key
+  ON task_properties (workspace_id, lower(name));
+CREATE INDEX IF NOT EXISTS tasks_workspace_id_idx ON tasks (workspace_id, created_at);
+CREATE INDEX IF NOT EXISTS task_views_workspace_id_idx ON task_views (workspace_id, position);
 `;
 
 const globalForDb = globalThis as unknown as {

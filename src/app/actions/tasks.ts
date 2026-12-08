@@ -13,9 +13,11 @@ import {
   type TaskInput,
 } from "@/lib/types";
 import { isUuid } from "@/lib/users";
+import { ownsWorkspace } from "@/lib/workspaces";
 
 const SIGNED_OUT: ActionResult = { ok: false, message: "Your session ended. Log in again." };
 const NOT_FOUND: ActionResult = { ok: false, message: "That task doesn't exist anymore." };
+const NO_WORKSPACE: ActionResult = { ok: false, message: "That workspace doesn't exist anymore." };
 
 /** Which task_values column holds each scalar type. */
 const VALUE_COLUMNS = {
@@ -30,11 +32,11 @@ const VALUE_COLUMNS = {
 type Value = { propertyId: string; type: string; value: PropertyValue };
 
 /**
- * Checks a task's title and values against the user's properties, including
- * that required ones have a value. Errors are keyed `title` or `prop:<id>`.
+ * Checks a task's title and values against its workspace's properties,
+ * including that required ones have a value. Errors are keyed `title` or `prop:<id>`.
  */
 async function validateTask(
-  userId: string,
+  workspaceId: string,
   raw: unknown,
 ): Promise<{ ok: true; title: string; values: Value[] } | Exclude<ActionResult, { ok: true }>> {
   const input = raw as Partial<TaskInput> | null;
@@ -45,7 +47,7 @@ async function validateTask(
 
   const rawValues =
     input?.values && typeof input.values === "object" ? Object.entries(input.values) : [];
-  const properties = new Map((await listProperties(userId)).map((p) => [p.id, p]));
+  const properties = new Map((await listProperties(workspaceId)).map((p) => [p.id, p]));
   const values: Value[] = [];
   for (const [propertyId, rawValue] of rawValues) {
     const property = properties.get(propertyId);
@@ -95,18 +97,29 @@ async function insertValues(client: PoolClient, taskId: string, values: Value[])
   }
 }
 
-/** Creates a task with values for any of the user's properties. */
-export async function createTask(raw: unknown): Promise<ActionResult> {
+/** The workspace of one of the user's tasks that isn't deleted, or null. */
+async function taskWorkspace(userId: string, id: string) {
+  const { rows } = await query<{ workspace_id: string }>(
+    `SELECT t.workspace_id FROM tasks t JOIN workspaces w ON w.id = t.workspace_id
+      WHERE t.id = $1 AND w.user_id = $2 AND t.deleted_at IS NULL`,
+    [id, userId],
+  );
+  return rows[0]?.workspace_id ?? null;
+}
+
+/** Creates a task in one of the user's workspaces, with values for any of its properties. */
+export async function createTask(workspaceId: string, raw: unknown): Promise<ActionResult> {
   const me = await getCurrentUser();
   if (!me) return SIGNED_OUT;
+  if (!(await ownsWorkspace(me.id, workspaceId))) return NO_WORKSPACE;
 
-  const result = await validateTask(me.id, raw);
+  const result = await validateTask(workspaceId, raw);
   if (!result.ok) return result;
 
   await transaction(async (client) => {
     const { rows } = await client.query<{ id: string }>(
-      "INSERT INTO tasks (user_id, title) VALUES ($1, $2) RETURNING id",
-      [me.id, result.title],
+      "INSERT INTO tasks (workspace_id, title) VALUES ($1, $2) RETURNING id",
+      [workspaceId, result.title],
     );
     await insertValues(client, rows[0].id, result.values);
   });
@@ -120,15 +133,17 @@ export async function updateTask(id: string, raw: unknown): Promise<ActionResult
   const me = await getCurrentUser();
   if (!me) return SIGNED_OUT;
   if (!isUuid(id)) return NOT_FOUND;
+  const workspaceId = await taskWorkspace(me.id, id);
+  if (!workspaceId) return NOT_FOUND;
 
-  const result = await validateTask(me.id, raw);
+  const result = await validateTask(workspaceId, raw);
   if (!result.ok) return result;
 
   const found = await transaction(async (client) => {
     const { rowCount } = await client.query(
       `UPDATE tasks SET title = $3, updated_at = now()
-        WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL`,
-      [id, me.id, result.title],
+        WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NULL`,
+      [id, workspaceId, result.title],
     );
     if (!rowCount) return false;
     await client.query("DELETE FROM task_values WHERE task_id = $1", [id]);
@@ -152,8 +167,10 @@ export async function setTaskValue(id: string, propertyId: string, raw: unknown)
   const me = await getCurrentUser();
   if (!me) return SIGNED_OUT;
   if (!isUuid(id)) return NOT_FOUND;
+  const workspaceId = await taskWorkspace(me.id, id);
+  if (!workspaceId) return NOT_FOUND;
 
-  const property = (await listProperties(me.id)).find((p) => p.id === propertyId);
+  const property = (await listProperties(workspaceId)).find((p) => p.id === propertyId);
   if (!property) return { ok: false, message: "That property doesn't exist anymore." };
   const result = validateValue(property, raw);
   if ("error" in result) return { ok: false, message: result.error };
@@ -164,8 +181,8 @@ export async function setTaskValue(id: string, propertyId: string, raw: unknown)
   const found = await transaction(async (client) => {
     const { rowCount } = await client.query(
       `UPDATE tasks SET updated_at = now()
-        WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL`,
-      [id, me.id],
+        WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NULL`,
+      [id, workspaceId],
     );
     if (!rowCount) return false;
     await client.query("DELETE FROM task_values WHERE task_id = $1 AND property_id = $2", [id, propertyId]);
@@ -198,7 +215,8 @@ export async function setTaskDone(id: string, done: boolean): Promise<ActionResu
     `UPDATE tasks
         SET completed_at = CASE WHEN $3::boolean THEN COALESCE(completed_at, now()) END,
             updated_at = now()
-      WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL`,
+      WHERE id = $1 AND workspace_id IN (SELECT id FROM workspaces WHERE user_id = $2)
+        AND deleted_at IS NULL`,
     [id, me.id, done],
   );
   if (!rowCount) return NOT_FOUND;
@@ -220,14 +238,16 @@ export async function deleteTask(id: string): Promise<ActionResult> {
 
   const { rowCount } = await query(
     `UPDATE tasks SET deleted_at = now()
-      WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL`,
+      WHERE id = $1 AND workspace_id IN (SELECT id FROM workspaces WHERE user_id = $2)
+        AND deleted_at IS NULL`,
     [id, me.id],
   );
   if (!rowCount) return NOT_FOUND;
   // Opportunistic cleanup, like expired sessions. Values go with them (ON DELETE CASCADE).
   await query(
     `DELETE FROM tasks
-      WHERE user_id = $1 AND deleted_at < now() - make_interval(hours => $2::int)`,
+      WHERE workspace_id IN (SELECT id FROM workspaces WHERE user_id = $1)
+        AND deleted_at < now() - make_interval(hours => $2::int)`,
     [me.id, UNDO_HOURS],
   );
   refresh();
@@ -242,7 +262,8 @@ export async function restoreTask(id: string): Promise<ActionResult> {
 
   const { rowCount } = await query(
     `UPDATE tasks SET deleted_at = NULL
-      WHERE id = $1 AND user_id = $2 AND deleted_at IS NOT NULL`,
+      WHERE id = $1 AND workspace_id IN (SELECT id FROM workspaces WHERE user_id = $2)
+        AND deleted_at IS NOT NULL`,
     [id, me.id],
   );
   if (!rowCount) return { ok: false, message: "That task can't be brought back anymore." };

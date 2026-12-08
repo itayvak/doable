@@ -33,6 +33,7 @@ import {
 import { deleteProperty, reorderProperties } from "@/app/actions/properties";
 import { formatRange, MAX_PROPERTIES, PROPERTY_TYPE_INFO, type TaskProperty } from "@/lib/types";
 import { PropertyForm } from "./property-form";
+import { useWorkspace } from "./workspaces";
 
 type Task = { kind: "create" } | { kind: "edit" | "delete"; property: TaskProperty };
 
@@ -54,6 +55,7 @@ export function PropertiesPage({ properties }: { properties: TaskProperty[] }) {
 
   // The order while a row is being dragged, until it's saved.
   const [dragIds, setDragIds] = useState<string[] | null>(null);
+  const { workspace } = useWorkspace();
   // A saved order shows at once, and falls back if saving it fails.
   const [ordered, setOrdered] = useOptimistic(properties, (current, ids: string[]) =>
     ids.flatMap((id) => current.find((property) => property.id === id) ?? []),
@@ -64,7 +66,7 @@ export function PropertiesPage({ properties }: { properties: TaskProperty[] }) {
       setOrdered(ids);
       // Part of the transition, so a dropped row stays put until the saved order replaces it.
       setDragIds(null);
-      const result = await reorderProperties(ids);
+      const result = await reorderProperties(workspace.id, ids);
       if (!result.ok) snackbar.show({ message: result.message ?? "Couldn't move the property." });
     });
   const move = (index: number, by: -1 | 1) => {

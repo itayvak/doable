@@ -18,7 +18,7 @@ const COOKIE_MAX_AGE = 400 * 24 * 60 * 60;
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 /** Secure cookies only over HTTPS, so a plain-HTTP LAN install still works. */
-async function isHttps() {
+export async function isHttps() {
   const h = await headers();
   const proto = h.get("x-forwarded-proto")?.split(",")[0].trim();
   return proto === "https" || (h.get("origin") ?? "").startsWith("https://");

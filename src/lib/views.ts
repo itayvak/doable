@@ -24,16 +24,16 @@ const isGroupKey = (key: string) =>
   ["checked", "unchecked", "none"].includes(key) ||
   (key.startsWith("option:") && isUuid(key.slice("option:".length)));
 
-/** The user's views, in the user's order. */
-export async function listViews(userId: string): Promise<TaskView[]> {
+/** A workspace's views, in the user's order. */
+export async function listViews(workspaceId: string): Promise<TaskView[]> {
   const { rows } = await query<TaskView>(
     `SELECT id, name, icon, layout, show_count AS "showCount", filters, sorts, show_completed AS "showCompleted", group_by AS "groupBy",
             unset_group AS "unsetGroup", show_empty_groups AS "showEmptyGroups",
             empty_group_exceptions AS "emptyGroupExceptions"
        FROM task_views
-      WHERE user_id = $1
+      WHERE workspace_id = $1
       ORDER BY position, created_at`,
-    [userId],
+    [workspaceId],
   );
   return rows.map((view) => ({
     ...view,

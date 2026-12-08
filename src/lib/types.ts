@@ -236,3 +236,21 @@ export type TaskView = ViewSettings & {
 
 /** What the view dialog sends. */
 export type ViewInput = { name: string; icon: MaterialSymbol; layout: ViewLayout; showCount: boolean };
+
+// Workspaces: separate places, each with its own tasks, properties and views
+
+/** Which of the user's workspaces this browser shows. */
+export const WORKSPACE_COOKIE = "workspace";
+export const MAX_WORKSPACES = 20;
+export const DEFAULT_WORKSPACE_ICON: MaterialSymbol = "workspaces";
+
+export type Workspace = {
+  id: string;
+  name: string;
+  icon: MaterialSymbol;
+  /** Its tasks (their rows and the title in their form) are shown right to left. */
+  rtlTasks: boolean;
+};
+
+/** What the workspace dialog sends. */
+export type WorkspaceInput = { name: string; icon: MaterialSymbol };

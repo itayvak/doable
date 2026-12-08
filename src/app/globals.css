@@ -118,6 +118,36 @@ body {
   padding: var(--avl-spacing-x2);
 }
 
+/*
+ * The user's item at the foot of the sidebar: their picture, then their name
+ * over the current workspace's (the item's `end`, moved below the label).
+ */
+.shell-user-item.avl-navigation-list-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "start label" "start end";
+  align-content: center;
+  row-gap: 0;
+  padding-block: var(--avl-spacing-x1);
+}
+.shell-user-item .avl-navigation-list-item-start {
+  grid-area: start;
+}
+.shell-user-item .avl-navigation-list-item-label {
+  grid-area: label;
+}
+.shell-user-item .avl-navigation-list-item-end {
+  grid-area: end;
+  min-width: 0;
+}
+.shell-workspace-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--avl-color-on-background-muted);
+  font-weight: var(--avl-font-weight-regular);
+}
+
 /* At the foot of the rail, where the sidebar has the user's menu */
 .shell-rail-user {
   margin-top: auto;

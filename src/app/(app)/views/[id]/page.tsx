@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import { ViewPage, ViewSkeleton } from "@/components/view-page";
-import { requireUser } from "@/lib/auth";
 import { listProperties } from "@/lib/properties";
 import { listTasks } from "@/lib/tasks";
+import { requireWorkspace } from "@/lib/workspaces";
 
 // The view itself (name, filters, sort) comes from the layout, which loads
 // every view for the sidebar; the page picks it by the id in the URL.
@@ -17,7 +17,7 @@ export default function ViewRoute() {
 }
 
 async function ViewTasks() {
-  const user = await requireUser();
-  const [tasks, properties] = await Promise.all([listTasks(user.id), listProperties(user.id)]);
+  const { workspace } = await requireWorkspace();
+  const [tasks, properties] = await Promise.all([listTasks(workspace.id), listProperties(workspace.id)]);
   return <ViewPage tasks={tasks} properties={properties} />;
 }

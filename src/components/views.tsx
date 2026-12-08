@@ -46,6 +46,7 @@ import {
 } from "@/lib/types";
 import { useAction } from "@/lib/use-action";
 import { IconPicker } from "./icon-picker";
+import { useWorkspace } from "./workspaces";
 
 type Editing = { kind: "create" } | { kind: "edit" | "delete"; view: TaskView };
 
@@ -72,6 +73,7 @@ export function ViewsProvider({ views, children }: { views: TaskView[]; children
   const router = useRouter();
   const pathname = usePathname();
   const snackbar = useSnackbar();
+  const { workspace } = useWorkspace();
   // Kept apart from `dialogOpen`, so the dialog's content stays put while it animates closed.
   const [editing, setEditing] = useState<Editing | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -88,7 +90,7 @@ export function ViewsProvider({ views, children }: { views: TaskView[]; children
     [ids[index], ids[index + by]] = [ids[index + by], ids[index]];
     startTransition(async () => {
       setOrdered(ids);
-      const result = await reorderViews(ids);
+      const result = await reorderViews(workspace.id, ids);
       if (!result.ok) snackbar.show({ message: result.message ?? "Couldn't move the view." });
     });
   };
@@ -196,9 +198,10 @@ function ViewForm({ view, onDone }: { view?: TaskView; onDone: (name: string, id
   const [icon, setIcon] = useState<MaterialSymbol>(view?.icon ?? DEFAULT_VIEW_ICON);
   const [layout, setLayout] = useState<ViewLayout>(view?.layout ?? "list");
   const [showCount, setShowCount] = useState(view?.showCount ?? false);
+  const { workspace } = useWorkspace();
 
   const save = (input: ViewInput): Promise<ActionResult | { ok: true; id: string }> =>
-    view ? updateView(view.id, input) : createView(input);
+    view ? updateView(view.id, input) : createView(workspace.id, input);
   const { run, pending, message, error, invalid, clear } = useAction(save, (result) =>
     onDone(name.trim(), "id" in result ? result.id : undefined),
   );

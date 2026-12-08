@@ -11,6 +11,8 @@ import {
   MenuGroup,
   MenuItem,
   MenuPopup,
+  MenuSubmenu,
+  MenuSubmenuTrigger,
   MenuTrigger,
   NavigationDrawer,
   NavigationDrawerPopup,
@@ -23,13 +25,15 @@ import {
   type MaterialSymbol,
 } from "anvilui";
 import { logout } from "@/app/actions/auth";
-import type { PublicUser, TaskProperty, TaskView } from "@/lib/types";
+import { switchWorkspace } from "@/app/actions/workspaces";
+import type { PublicUser, TaskProperty, TaskView, Workspace } from "@/lib/types";
 import { NewTaskSheet } from "./new-task-sheet";
 import { OfflineBanner } from "./offline-banner";
 import { RtlTasksProvider } from "./rtl-tasks";
 import { SettingsDialog } from "./settings-dialog";
 import { UsersDialog } from "./users-dialog";
 import { useViews, ViewMenu, ViewsProvider } from "./views";
+import { useWorkspace, WorkspaceProvider } from "./workspaces";
 
 /** The app's pages, shown in the sidebar and the drawer. */
 const PAGES: { href: string; label: string; icon: MaterialSymbol }[] = [
@@ -63,43 +67,47 @@ const SIDEBAR_WIDTH = 280;
  * The frame around every logged-in page: a sidebar on wide screens, and on
  * narrow ones an app bar with the page's title, whose menu button opens the
  * same list in a drawer (CSS shows one). The list has the pages, then the
- * user's views; the user's menu ends the sidebar, and on narrow screens is
- * behind their picture at the end of the app bar. The sidebar can be hidden,
- * leaving a button to bring it back.
+ * workspace's views; the user's menu ends the sidebar, and on narrow screens is
+ * behind their picture at the end of the app bar. It's also where workspaces
+ * are switched. The sidebar can be hidden, leaving a button to bring it back.
  */
 export function AppShell({
   user,
+  workspace,
+  workspaces,
   properties,
   views,
   taskCounts,
   sidebarCollapsed,
-  rtlTasks,
   children,
 }: {
   user: PublicUser;
+  /** The workspace this browser shows, whose properties and views these are. */
+  workspace: Workspace;
+  workspaces: Workspace[];
   properties: TaskProperty[];
   views: TaskView[];
   /** By view id, for the views whose count shows in the sidebar. */
   taskCounts: Record<string, number>;
   /** The sidebar starts hidden (from SIDEBAR_COOKIE). */
   sidebarCollapsed: boolean;
-  /** Tasks are shown right to left (from RTL_TASKS_COOKIE). */
-  rtlTasks: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <ViewsProvider views={views}>
-      <RtlTasksProvider initial={rtlTasks}>
-        <Frame
-          user={user}
-          properties={properties}
-          taskCounts={taskCounts}
-          sidebarCollapsed={sidebarCollapsed}
-        >
-          {children}
-        </Frame>
-      </RtlTasksProvider>
-    </ViewsProvider>
+    <WorkspaceProvider workspace={workspace} workspaces={workspaces}>
+      <ViewsProvider key={workspace.id} views={views}>
+        <RtlTasksProvider key={workspace.id} workspace={workspace}>
+          <Frame
+            user={user}
+            properties={properties}
+            taskCounts={taskCounts}
+            sidebarCollapsed={sidebarCollapsed}
+          >
+            {children}
+          </Frame>
+        </RtlTasksProvider>
+      </ViewsProvider>
+    </WorkspaceProvider>
   );
 }
 
@@ -118,6 +126,7 @@ function Frame({
 }) {
   const pathname = usePathname();
   const { views, open: openView } = useViews();
+  const { workspace, workspaces, openCreate } = useWorkspace();
   const [dialog, setDialog] = useState<"settings" | "users" | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const avatarSrc = user.avatarUrl ?? undefined;
@@ -148,6 +157,42 @@ function Frame({
     <Menu>
       <MenuTrigger render={trigger} />
       <MenuPopup side={side} align={align}>
+        {/* In a group, like every item: each group is its own container. */}
+        <MenuGroup>
+          <MenuSubmenu>
+            <MenuSubmenuTrigger startIcon="workspaces">Workspace</MenuSubmenuTrigger>
+            <MenuPopup>
+              <MenuGroup aria-label="Workspaces">
+                {workspaces.map((w) => (
+                  <MenuItem
+                    key={w.id}
+                    startIcon={w.icon}
+                    endIcon={w.id === workspace.id ? "check" : undefined}
+                    aria-current={w.id === workspace.id || undefined}
+                    onClick={() => {
+                      if (w.id === workspace.id) return;
+                      setDrawerOpen(false);
+                      switchWorkspace(w.id);
+                    }}
+                  >
+                    {w.name}
+                  </MenuItem>
+                ))}
+              </MenuGroup>
+              <MenuGroup>
+                <MenuItem
+                  startIcon="add"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    openCreate();
+                  }}
+                >
+                  New workspace
+                </MenuItem>
+              </MenuGroup>
+            </MenuPopup>
+          </MenuSubmenu>
+        </MenuGroup>
         <MenuGroup>
           <MenuItem startIcon="settings" onClick={() => setDialog("settings")}>
             Settings
@@ -180,8 +225,11 @@ function Frame({
         sidebar &&
         userMenu(
           <NavigationListItem
+            className="shell-user-item"
             label={user.username}
             start={<Avatar name={user.username} src={avatarSrc} size="small" aria-hidden />}
+            end={<span className="shell-workspace-name">{workspace.name}</span>}
+            title={`${user.username} · ${workspace.name}`}
             render={<button type="button" />}
           />,
           "top",
@@ -323,7 +371,7 @@ function Frame({
                 name={user.username}
                 src={avatarSrc}
                 size="small"
-                title={user.username}
+                title={`${user.username} · ${workspace.name}`}
               />,
               "top",
               "start",
@@ -332,12 +380,13 @@ function Frame({
         </div>
       </div>
 
-      <main className="shell-main">
+      {/* Keyed, so a page's state (and the new-task sheet's) doesn't carry over to another workspace. */}
+      <main className="shell-main" key={workspace.id}>
         <OfflineBanner />
         {children}
       </main>
 
-      {pathname !== "/properties" && <NewTaskSheet properties={properties} />}
+      {pathname !== "/properties" && <NewTaskSheet key={`new-task-${workspace.id}`} properties={properties} />}
 
       <SettingsDialog
         user={user}
